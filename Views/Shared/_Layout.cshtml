@@ -1,0 +1,55 @@
+@inject ViteAssetService ViteAssets
+@{
+    var title = ViewData["Title"] as string ?? "Gradey";
+    var viteEntry = ViteAssets.GetEntry("src/main.jsx");
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@title</title>
+    <link rel="icon" type="image/png" href="~/images/brand/gradey-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet"
+    />
+    @if (!ViteAssets.UseDevServer && viteEntry?.Css is not null)
+    {
+        foreach (var cssFile in viteEntry.Css)
+        {
+            <link rel="stylesheet" href="~/dist/@cssFile" asp-append-version="true" />
+        }
+    }
+</head>
+<body class="min-h-screen antialiased">
+    @RenderBody()
+
+    @if (ViteAssets.UseDevServer)
+    {
+        <script type="module">
+            import RefreshRuntime from '@ViteAssets.DevServerUrl/@@react-refresh';
+            RefreshRuntime.injectIntoGlobalHook(window);
+            window.$RefreshReg$ = () => {};
+            window.$RefreshSig$ = () => (type) => type;
+            window.__vite_plugin_react_preamble_installed__ = true;
+        </script>
+        <script type="module" src="@ViteAssets.DevServerUrl/@@vite/client"></script>
+        <script type="module" src="@ViteAssets.DevServerUrl/src/main.jsx"></script>
+    }
+    else if (viteEntry is not null)
+    {
+        <script type="module" src="~/dist/@viteEntry.File" asp-append-version="true"></script>
+    }
+    else
+    {
+        <div style="padding:2rem;font-family:Inter,sans-serif;color:#272537;">
+            <strong>Frontend bundle not built yet.</strong> Run <code>npm --prefix ClientApp run build</code>.
+        </div>
+    }
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

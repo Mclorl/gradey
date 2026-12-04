@@ -1,0 +1,284 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #272537;
+    background-color: #fff2d1;
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+/* Crisp pixel-art rendering for sprites, GIFs, and RPG icons */
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Warm Gradey radiant golden-amber base gradient */
+.gradey-golden-bg {
+  background: linear-gradient(25deg, #fcd265 0%, #f9b933 48%, #f59c15 100%);
+}
+
+/* Ambient drifting glow orbs */
+@keyframes orbDriftA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(23deg) scale(1);
+  }
+  50% {
+    transform: translate3d(28px, -18px, 0) rotate(25deg) scale(1.04);
+  }
+}
+
+@keyframes orbDriftB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-12deg) scale(1);
+  }
+  50% {
+    transform: translate3d(-24px, 20px, 0) rotate(-10deg) scale(1.05);
+  }
+}
+
+@keyframes orbDriftC {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(12deg) scale(1);
+  }
+  50% {
+    transform: translate3d(-20px, -16px, 0) rotate(14deg) scale(1.03);
+  }
+}
+
+@keyframes orbDriftD {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -22px, 0) scale(1.06);
+  }
+}
+
+.animate-orb-a {
+  animation: orbDriftA 14s ease-in-out infinite;
+}
+.animate-orb-b {
+  animation: orbDriftB 17s ease-in-out infinite;
+}
+.animate-orb-c {
+  animation: orbDriftC 16s ease-in-out infinite;
+}
+.animate-orb-d {
+  animation: orbDriftD 13s ease-in-out infinite;
+}
+
+/* Floating cards and 3D milestone tiles */
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(1.5deg);
+  }
+}
+
+@keyframes floatGentleAlt {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(9px) rotate(-1.5deg);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+.animate-float-tile-1 {
+  animation: floatGentle 4.8s ease-in-out infinite;
+}
+
+.animate-float-tile-2 {
+  animation: floatGentleAlt 5.6s ease-in-out 0.6s infinite;
+}
+
+.animate-float-tile-3 {
+  animation: floatGentle 5.2s ease-in-out 1.2s infinite;
+}
+
+/* Orbit highlight dot revolving smoothly around the Grade Card ring */
+@keyframes orbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-orbit-spin {
+  animation: orbitSpin 26s linear infinite;
+}
+
+/* Curved dashed journey trail subtly flowing */
+@keyframes dashFlow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+.animate-dash-flow {
+  animation: dashFlow 4s linear infinite;
+}
+
+/* Hero entrance animations — crisp glide without blank-screen flicker */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0.92;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-enter {
+  animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-enter-delay-1 {
+  animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+}
+
+.animate-enter-delay-2 {
+  animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.animate-enter-delay-3 {
+  animation: fadeSlideUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+/* Bar chart grow-in on mount */
+@keyframes barRise {
+  from {
+    transform: scaleY(0.68);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.animate-bar-rise {
+  transform-origin: bottom center;
+  animation: barRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Landing navbar patrolling pixel characters (matching landing page.mp4!) */
+@keyframes patrolBoy {
+  0% {
+    left: 28%;
+    transform: scaleX(1);
+  }
+  44% {
+    left: 84%;
+    transform: scaleX(1);
+  }
+  45% {
+    left: 84%;
+    transform: scaleX(-1);
+  }
+  94% {
+    left: 6%;
+    transform: scaleX(-1);
+  }
+  95% {
+    left: 6%;
+    transform: scaleX(1);
+  }
+  100% {
+    left: 28%;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes patrolGirl {
+  0% {
+    left: 52%;
+    transform: scaleX(-1);
+  }
+  42% {
+    left: 4%;
+    transform: scaleX(-1);
+  }
+  43% {
+    left: 4%;
+    transform: scaleX(1);
+  }
+  92% {
+    left: 86%;
+    transform: scaleX(1);
+  }
+  93% {
+    left: 86%;
+    transform: scaleX(-1);
+  }
+  100% {
+    left: 52%;
+    transform: scaleX(-1);
+  }
+}
+
+.animate-patrol-boy {
+  animation: patrolBoy 18s linear infinite;
+}
+
+.animate-patrol-girl {
+  animation: patrolGirl 21s linear infinite;
+}
+
+/* Class icon bounce when selected */
+@keyframes iconPop {
+  0% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1.04);
+  }
+}
+
+.animate-icon-pop {
+  animation: iconPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* Shimmer highlight across loading progress bar */
+@keyframes progressShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-progress-shimmer {
+  animation: progressShimmer 1.5s ease-in-out infinite;
+}

@@ -1,0 +1,6 @@
+@model ReactPageViewModel
+@{
+    var safePropsJson = (Model.PropsJson ?? "{}").Replace("</", "<\\/");
+}
+<div id="react-root" data-page="@Model.PageName"></div>
+<script id="gradey-props" type="application/json">@Html.Raw(safePropsJson)</script>
