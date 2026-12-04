@@ -1,0 +1,27 @@
+<svg width="153" height="147" viewBox="0 0 153 147" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g opacity="0.7" filter="url(#filter0_d_6_41)">
+<g clip-path="url(#clip0_6_41)">
+<path d="M68.3367 40.4162L126.745 47.7944L136.928 89.5714L88.939 124.942L30.0568 115.62L19.8741 73.8433L68.3367 40.4162Z" fill="#CAAB73"/>
+<path d="M65.7317 29.7291L124.14 37.1073L134.323 78.8842L86.334 114.254L27.4519 104.933L17.2691 63.1562L65.7317 29.7291Z" fill="#E4C48B"/>
+<path d="M66.3382 30.8174L124.747 38.1957L134.693 79.0011L86.7037 114.371L27.8215 105.05L17.8756 64.2446L66.3382 30.8174Z" fill="#FFE5AF"/>
+<path opacity="0.65" d="M16.8441 52.967L63.6004 20.9851L119.829 27.8654" stroke-width="1.2" stroke="#FFF4D8"/>
+<path d="M70.1851 55.3503L77.2685 65.267L84.3518 55.3503M67.3518 55.3503L73.0185 66.6836M87.1851 55.3503L81.5185 66.6836" stroke-width="2.3375" stroke-linecap="round" stroke-linejoin="round" stroke="#896333"/>
+<path d="M85.7686 72.3503C85.7686 77.0447 81.963 80.8503 77.2686 80.8503C72.5741 80.8503 68.7686 77.0447 68.7686 72.3503C68.7686 67.6559 72.5741 63.8503 77.2686 63.8503C81.963 63.8503 85.7686 67.6559 85.7686 72.3503Z" stroke-width="2.3375" stroke-linecap="round" stroke-linejoin="round" stroke="#896333"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_d_6_41" x="-8" y="0" width="168.776" height="166.898" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feMorphology radius="8" operator="erode" in="SourceAlpha" result="effect1_dropShadow_6_41"/>
+<feOffset dy="12"/>
+<feGaussianBlur stdDeviation="8"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.647059 0 0 0 0 0.45098 0 0 0 0 0.184314 0 0 0 0.1 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_6_41"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_6_41" result="shape"/>
+</filter>
+<clipPath id="clip0_6_41">
+<rect width="128" height="120" fill="white" transform="translate(0 30.3114) rotate(-13.6982)"/>
+</clipPath>
+</defs>
+</svg>
