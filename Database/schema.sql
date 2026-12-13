@@ -32,6 +32,18 @@ CREATE TABLE IF NOT EXISTS users (
         ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS user_settings (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL UNIQUE,
+    username_handle VARCHAR(40) NULL,
+    settings_json LONGTEXT NOT NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_user_settings_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 INSERT INTO character_classes (id, slug, name, tagline, icon_path, accent_color, display_order) VALUES
     (1, 'fighter', 'Fighter', 'Cuts through tough deadlines with steady discipline.', '/images/classes/fighter.png', '#E11D48', 1),
     (2, 'mage', 'Mage', 'Masters complex concepts and unlocks bonus XP.', '/images/classes/mage.png', '#9333EA', 2),

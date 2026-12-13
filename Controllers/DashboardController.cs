@@ -92,6 +92,7 @@ public class DashboardController : Controller
                 loadingAuto = "/Loading?to=/Dashboard",
                 loadingVar1 = "/Loading/Var1?to=/Dashboard",
                 loadingVar2 = "/Loading/Var2?to=/Dashboard",
+                settings = "/Settings",
                 logoutApi = "/api/auth/logout",
             },
         };

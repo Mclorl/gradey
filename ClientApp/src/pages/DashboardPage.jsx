@@ -53,6 +53,13 @@ export default function DashboardPage({
             {dbConnected ? 'MySQL Connected' : 'MySQL Offline (Preview Mode)'}
           </span>
 
+          <a
+            href={urls.settings || '/Settings'}
+            className="rounded-[12px] border border-[#E5D7BE] bg-[#FFE4A0] px-4 py-2 text-sm font-semibold text-[#272537] transition-colors hover:bg-[#272537] hover:text-[#FFF2D1]"
+          >
+            Settings
+          </a>
+
           {isAuthenticated ? (
             <button
               type="button"
@@ -161,6 +168,12 @@ export default function DashboardPage({
                   className="rounded-xl border border-[#E5D7BE] bg-[#FFF4D8] px-4 py-3 text-sm font-semibold text-[#272537] hover:border-[#F26514] transition-colors"
                 >
                   6. Loading Screen 2 →
+                </a>
+                <a
+                  href={urls.settings || '/Settings'}
+                  className="sm:col-span-2 rounded-xl border border-[#756046] bg-[#FFE9C0] px-4 py-3 text-sm font-bold text-[#2C293E] hover:bg-[#2C293E] hover:text-[#FFF9ED] transition-colors"
+                >
+                  7. Settings (My Account, General, Academic Preferences, Game Settings) →
                 </a>
               </div>
             </div>

@@ -7,6 +7,7 @@ import AuthPage from './pages/AuthPage';
 import ClassSelectionPage from './pages/ClassSelectionPage';
 import LoadingPage from './pages/LoadingPage';
 import DashboardPage from './pages/DashboardPage';
+import SettingsPage from './pages/SettingsPage';
 
 const PAGES = {
   landing: LandingPage,
@@ -14,6 +15,7 @@ const PAGES = {
   'class-selection': ClassSelectionPage,
   loading: LoadingPage,
   dashboard: DashboardPage,
+  settings: SettingsPage,
 };
 
 function mountReactIsland() {

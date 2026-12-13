@@ -3,29 +3,6 @@ import AmbientBackdrop from '../components/AmbientBackdrop';
 import GradeCard from '../components/GradeCard';
 import XpPill from '../components/XpPill';
 
-function GoogleIcon() {
-  return (
-    <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.49 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.44a5.51 5.51 0 0 1-2.39 3.62v3.01h3.87c2.26-2.08 3.57-5.15 3.57-8.82z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.87-3.01c-1.07.72-2.45 1.15-4.08 1.15-3.14 0-5.8-2.12-6.75-4.97H1.25v3.1A12 12 0 0 0 12 24z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.25 14.26A7.2 7.2 0 0 1 4.87 12c0-.79.14-1.56.38-2.26v-3.1H1.25A12 12 0 0 0 0 12c0 1.94.46 3.77 1.25 5.36l4-3.1z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.77c1.76 0 3.35.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.25 6.64l4 3.1C6.2 6.89 8.86 4.77 12 4.77z"
-      />
-    </svg>
-  );
-}
-
 export default function AuthPage({
   initialMode = 'login',
   urls = {},
@@ -357,27 +334,6 @@ export default function AuthPage({
                 : 'Log in'}
             </button>
           </form>
-
-          {/* Divider */}
-          <div className="my-5 flex items-center gap-3 text-xs font-medium text-[#8C7E6E]">
-            <div className="h-px flex-1 bg-[#E7DEC9]" />
-            <span>or continue with</span>
-            <div className="h-px flex-1 bg-[#E7DEC9]" />
-          </div>
-
-          {/* Google OAuth Button */}
-          <button
-            type="button"
-            onClick={() =>
-              setInfoNotice(
-                'Google OAuth can be enabled via Microsoft.AspNetCore.Authentication.Google in Program.cs.'
-              )
-            }
-            className="cursor-pointer flex w-full items-center justify-center gap-2.5 rounded-[12px] border border-[#DFD5C8] bg-[#FFFDF9] px-5 py-3.5 text-[14px] font-semibold text-[#272537] transition-all duration-150 hover:border-[#CBBDA9] hover:bg-white"
-          >
-            <GoogleIcon />
-            <span>Google</span>
-          </button>
 
           {/* Terms */}
           <p className="mt-5 text-center text-[12px] leading-relaxed text-[#7E7060]">

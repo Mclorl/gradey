@@ -89,6 +89,19 @@ using (var scope = app.Services.CreateScope())
         try
         {
             await db.Database.EnsureCreatedAsync();
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS user_settings (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL UNIQUE,
+                    username_handle VARCHAR(40) NULL,
+                    settings_json LONGTEXT NOT NULL,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    CONSTRAINT fk_user_settings_user
+                        FOREIGN KEY (user_id)
+                        REFERENCES users(id)
+                        ON DELETE CASCADE
+                ) ENGINE=InnoDB;
+                """);
             logger.LogInformation("Connected to MySQL ({Host}:{Port}/{Database}) and verified Gradey schema.", host, port, csb.Database);
         }
         catch (Exception ex)
