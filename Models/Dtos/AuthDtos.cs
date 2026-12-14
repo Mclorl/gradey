@@ -4,6 +4,9 @@ namespace Gradey.Models.Dtos;
 
 public class RegisterRequest
 {
+    [MaxLength(40)]
+    public string? Username { get; set; }
+
     [Required(ErrorMessage = "Email address is required.")]
     [EmailAddress(ErrorMessage = "Please enter a valid email address.")]
     [MaxLength(180)]
@@ -20,8 +23,8 @@ public class RegisterRequest
 
 public class LoginRequest
 {
-    [Required(ErrorMessage = "Email address is required.")]
-    [EmailAddress(ErrorMessage = "Please enter a valid email address.")]
+    [Required(ErrorMessage = "Username or email is required.")]
+    [MaxLength(180)]
     public string Email { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Password is required.")]
@@ -37,4 +40,15 @@ public class ClassSelectionRequest
 
     [Required(ErrorMessage = "Please choose a class.")]
     public string ClassSlug { get; set; } = string.Empty;
+}
+
+public class SaveAppStateRequest
+{
+    public string? Username { get; set; }
+    public string? DisplayName { get; set; }
+    public string? ClassSlug { get; set; }
+    public int Xp { get; set; }
+    public int Level { get; set; }
+    public decimal? OverallGrade { get; set; }
+    public string StateJson { get; set; } = "{}";
 }

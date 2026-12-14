@@ -68,6 +68,7 @@ public class DashboardController : Controller
 
         var props = new
         {
+            initialPage = "home",
             dbConnected,
             isAuthenticated = User.Identity?.IsAuthenticated ?? false,
             email,
@@ -83,24 +84,12 @@ public class DashboardController : Controller
                 selectedClass.IconPath,
                 selectedClass.AccentColor,
             },
-            urls = new
-            {
-                home = "/",
-                login = "/Auth/Login",
-                register = "/Auth/Register",
-                classSelection = "/ClassSelection",
-                loadingAuto = "/Loading?to=/Dashboard",
-                loadingVar1 = "/Loading/Var1?to=/Dashboard",
-                loadingVar2 = "/Loading/Var2?to=/Dashboard",
-                settings = "/Settings",
-                logoutApi = "/api/auth/logout",
-            },
         };
 
         var model = new ReactPageViewModel
         {
-            Title = "Learning Space Ready — Gradey",
-            PageName = "dashboard",
+            Title = "Home — Gradey",
+            PageName = "home",
             PropsJson = JsonSerializer.Serialize(props, JsonOptions),
         };
 

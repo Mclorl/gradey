@@ -102,6 +102,19 @@ using (var scope = app.Services.CreateScope())
                         ON DELETE CASCADE
                 ) ENGINE=InnoDB;
                 """);
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS user_app_state (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL UNIQUE,
+                    username VARCHAR(40) NOT NULL DEFAULT '',
+                    state_json LONGTEXT NOT NULL,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    CONSTRAINT fk_user_app_state_user
+                        FOREIGN KEY (user_id)
+                        REFERENCES users(id)
+                        ON DELETE CASCADE
+                ) ENGINE=InnoDB;
+                """);
             logger.LogInformation("Connected to MySQL ({Host}:{Port}/{Database}) and verified Gradey schema.", host, port, csb.Database);
         }
         catch (Exception ex)

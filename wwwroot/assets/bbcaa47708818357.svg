@@ -1,0 +1,29 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="136" height="133" viewBox="0 0 136 133" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Quiz milestone" opacity="0.67" filter="url(#filter0_d_0_14)">
+<g clip-path="url(#clip0_0_14)">
+<path id="Vector" d="M64 26L119 47V90L64 113L9 90V47L64 26Z" fill="#D16C20"/>
+<path id="Vector_2" d="M64 15L119 36V79L64 102L9 79V36L64 15Z" fill="#EE8A27"/>
+<path id="Vector_3" d="M76.1553 11.0963L131.155 32.0963V74.0963L76.1553 97.0963L21.1553 74.0963V32.0963L76.1553 11.0963Z" fill="#FFAA3A"/>
+<path id="Vector_4" opacity="0.65" d="M20.7763 25.7141L73.7763 5.71414L126.776 25.7141" stroke-width="1.2" stroke="#FFF4D8"/>
+<g id="Group">
+<path id="Vector_5" d="M68.9864 38.0024H81.7364C83.3012 38.0024 84.5698 39.2709 84.5698 40.8357V60.669C84.5698 62.2338 83.3012 63.5024 81.7364 63.5024H68.9864C67.4216 63.5024 66.1531 62.2338 66.1531 60.669V40.8357C66.1531 39.2709 67.4216 38.0024 68.9864 38.0024Z" stroke-width="2.3375" stroke-linecap="round" stroke-linejoin="round" stroke="#FFFAE9"/>
+<path id="Vector_6" d="M61.9031 43.669H70.4031M61.9031 50.7524H70.4031M61.9031 57.8357H70.4031M74.6531 43.669H78.9031M74.6531 49.3357H78.9031M74.6531 55.0024H78.9031" stroke-width="2.3375" stroke-linecap="round" stroke-linejoin="round" stroke="#FFFAE9"/>
+</g>
+</g>
+</g>
+<defs>
+<filter id="filter0_d_0_14" x="-8" y="0" width="144" height="140" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feMorphology radius="8" operator="erode" in="SourceAlpha" result="effect1_dropShadow_0_14"/>
+<feOffset dy="12"/>
+<feGaussianBlur stdDeviation="8"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.647059 0 0 0 0 0.45098 0 0 0 0 0.184314 0 0 0 0.1 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_14"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_14" result="shape"/>
+</filter>
+<clipPath id="clip0_0_14">
+<rect width="128" height="120" fill="white"/>
+</clipPath>
+</defs>
+</svg>

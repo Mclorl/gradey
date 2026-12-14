@@ -55,11 +55,19 @@ public class SettingsController : Controller
 
         var payload = await BuildSettingsPayloadAsync(requestedTab);
 
+        var props = new
+        {
+            initialPage = "settings",
+            initialTab = payload.InitialTab,
+            dbConnected = payload.DbConnected,
+            isAuthenticated = payload.IsAuthenticated,
+        };
+
         var model = new ReactPageViewModel
         {
             Title = "Settings — Gradey",
             PageName = "settings",
-            PropsJson = JsonSerializer.Serialize(payload, JsonOptions),
+            PropsJson = JsonSerializer.Serialize(props, JsonOptions),
         };
 
         return View(model);

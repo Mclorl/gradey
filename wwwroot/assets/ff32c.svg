@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="59.7923" height="32.8529" viewBox="0 0 59.7923 32.8529" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Arrow">
+<path d="M29.8962 0L59.7923 32.8529H0L29.8962 0Z" fill="#F67D28"/>
+<mask id="stroke0_0_21" fill="white">
+<path d="M29.8962 0L59.7923 32.8529H0L29.8962 0Z"/>
+</mask>
+<path d="M29.8962 0L59.7923 32.8529H0L29.8962 0Z" stroke-width="1.31412" stroke="url(#paint0_linear_0_21)" mask="url(#stroke0_0_21)"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_21" x1="29.8962" y1="0" x2="29.8962" y2="32.8529" gradientUnits="userSpaceOnUse">
+<stop stop-color="#E2861E"/>
+<stop offset="1" stop-color="#87501A"/>
+</linearGradient>
+</defs>
+</svg>

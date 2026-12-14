@@ -17,16 +17,10 @@ public class HomeController : Controller
         var isAuthenticated = User.Identity?.IsAuthenticated ?? false;
         var props = new
         {
+            initialPage = "landing",
             isAuthenticated,
             email = User.FindFirstValue(ClaimTypes.Email),
             nickname = User.FindFirstValue("nickname") ?? HttpContext.Session.GetString("PreviewNickname"),
-            urls = new
-            {
-                login = Url.Action("Login", "Auth") ?? "/Auth/Login",
-                register = Url.Action("Register", "Auth") ?? "/Auth/Register",
-                classSelection = Url.Action("Index", "ClassSelection") ?? "/ClassSelection",
-                dashboard = Url.Action("Index", "Dashboard") ?? "/Dashboard",
-            },
         };
 
         var model = new ReactPageViewModel

@@ -12,6 +12,7 @@ public class GradeyDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<CharacterClass> CharacterClasses => Set<CharacterClass>();
     public DbSet<UserSettings> UserSettings => Set<UserSettings>();
+    public DbSet<UserAppState> UserAppStates => Set<UserAppState>();
 
     public static IReadOnlyList<CharacterClass> DefaultClasses => new List<CharacterClass>
     {
@@ -102,6 +103,15 @@ public class GradeyDbContext : DbContext
             entity.HasOne(s => s.User)
                 .WithOne()
                 .HasForeignKey<UserSettings>(s => s.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserAppState>(entity =>
+        {
+            entity.HasIndex(s => s.UserId).IsUnique();
+            entity.HasOne(s => s.User)
+                .WithOne()
+                .HasForeignKey<UserAppState>(s => s.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

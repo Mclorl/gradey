@@ -186,3 +186,14 @@ $RECYCLE.BIN/
 .directory
 .Trash-*
 .nfs*
+
+# ==============================================================================
+# Documentation, Generated Reports & AI/Tooling Scratch Files
+# ==============================================================================
+documentation/
+*.pdf
+scratch/
+.gemini/
+.claude/
+playwright-report/
+test-results/

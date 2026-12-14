@@ -71,6 +71,7 @@ public class ClassSelectionController : Controller
 
         var props = new
         {
+            initialPage = "class",
             dbConnected,
             isAuthenticated = User.Identity?.IsAuthenticated ?? false,
             initialNickname = initialNickname ?? string.Empty,
@@ -84,12 +85,6 @@ public class ClassSelectionController : Controller
                 c.IconPath,
                 c.AccentColor,
             }),
-            urls = new
-            {
-                saveApi = "/api/class-selection",
-                home = Url.Action("Index", "Home") ?? "/",
-                loading = Url.Action("Index", "Loading") ?? "/Loading",
-            },
         };
 
         var model = new ReactPageViewModel

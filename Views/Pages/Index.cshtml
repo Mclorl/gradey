@@ -1,0 +1,5 @@
+@model ReactPageViewModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+@await Html.PartialAsync("_ReactIsland", Model)
