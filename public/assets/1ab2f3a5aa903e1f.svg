@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="2100" height="690" viewBox="0 0 2100 690" fill="none" xmlns="http://www.w3.org/2000/svg">
+<ellipse id="Cream light &#194;&#183; drifting diagonal" cx="1050" cy="345" rx="1050" ry="345" fill="url(#paint0_radial_0_12)"/>
+<defs>
+<radialGradient id="paint0_radial_0_12" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1050 345) scale(1050 345)">
+<stop stop-color="#FFF0B5" stop-opacity="0.96"/>
+<stop offset="0.45" stop-color="#FFF0B5" stop-opacity="0.6912"/>
+<stop offset="1" stop-color="#FFF0B5" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>
