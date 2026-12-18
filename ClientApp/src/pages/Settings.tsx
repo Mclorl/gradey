@@ -1,9 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import FormulaEditor from '../components/FormulaEditor'
 import { Btn, Check, Dialog, Input, Select, Toggle } from '../components/ui'
 import { useUser } from '../lib/AppContext'
-import { changePassword, deleteAccount, uid, updateAccount } from '../lib/db'
-import { formatGrade, overallAverage, subjectGrade, weightsTotal } from '../lib/game'
-import type { Settings as S } from '../lib/types'
+import { changePassword, deleteAccount, updateAccount } from '../lib/db'
+import { formatGrade, overallAverage, subjectGrade } from '../lib/game'
+import { archiveWarning, parseSchoolYear, semesterExists } from '../lib/semesters'
+import { cleanGrading, gradingValid, setGrading } from '../lib/subjects'
+import { Warning } from '../modals/SubjectModals'
+import type { Grading, Settings as S } from '../lib/types'
 
 type Section = 'account' | 'general' | 'academic' | 'pomodoro' | 'quests' | 'cosmetic'
 
@@ -363,44 +367,98 @@ export default function Settings() {
 const DEFAULT_KEY = '__default__'
 const SEMESTER_KEY = '__semester__'
 
-function AcademicPanel() {
-  const { data, update, toast } = useUser()
-  const st = data.settings
-  const set = <K extends keyof S>(k: K, v: S[K]) => update((d) => void (d.settings[k] = v))
-  const [weightTarget, setWeightTarget] = useState(DEFAULT_KEY)
-  const [goalTarget, setGoalTarget] = useState(SEMESTER_KEY)
-  const subject = data.subjects.find((s) => s.id === weightTarget)
-  const source = subject
-    ? subject.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight }))
-    : st.defaultWeights.map((w) => ({ id: uid(), ...w }))
-  const [rows, setRows] = useState(source)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setRows(source), [weightTarget])
+function FormulaForm({ initial, onSave }: { initial: Grading; onSave: (g: Grading) => void }) {
+  const [saved, setSaved] = useState(initial)
+  const [draft, setDraft] = useState(initial)
+  const changed = draft !== saved
+  return (
+    <>
+      <FormulaEditor value={draft} onChange={setDraft} />
+      <div className="d-flex align-items-center justify-content-end gap-3">
+        {changed && <p className="small text-body-secondary">Not saved yet</p>}
+        <Btn
+          disabled={!changed || !gradingValid(draft)}
+          onClick={() => {
+            onSave(draft)
+            setSaved(draft)
+          }}
+        >
+          Save formula
+        </Btn>
+      </div>
+    </>
+  )
+}
 
-  const total = weightsTotal(rows)
-  const valid = total === 100 && rows.every((r) => r.name.trim())
-
-  const commitWeights = (next: typeof rows) => {
-    setRows(next)
-    if (weightsTotal(next) !== 100 || next.some((r) => !r.name.trim())) return
-    update((d) => {
-      if (subject) {
-        const s = d.subjects.find((x) => x.id === subject.id)
-        if (s) {
-          s.categories = next.map((r) => ({
-            id: r.id,
-            name: r.name.trim(),
-            weight: r.weight,
-            scores: s.categories.find((c) => c.id === r.id)?.scores ?? [],
-          }))
-        }
-      } else {
-        d.settings.defaultWeights = next.map((r) => ({ name: r.name.trim(), weight: r.weight }))
-      }
-    })
+/** Name and school year of the current semester, saved on leaving a field once they are complete and unused. */
+function SemesterFields() {
+  const { data, update } = useUser()
+  const { semesterLabel, schoolYear } = data.settings
+  const years = schoolYear.split(/[–-]/).map((x) => x.trim())
+  const [label, setLabel] = useState(semesterLabel)
+  const [from, setFrom] = useState(years[0] ?? '')
+  const [to, setTo] = useState(years[1] ?? '')
+  const year = parseSchoolYear(`${from}–${to}`)
+  const problem = !label.trim()
+    ? 'Enter a semester name.'
+    : !year
+      ? 'Write the school year as two years in a row, like 2026–2027.'
+      : semesterExists(data, label, year, 'current')
+        ? `You already have an archived semester named ${label.trim()} · ${year}.`
+        : null
+  const save = () => {
+    if (problem || !year || (label.trim() === semesterLabel && year === schoolYear)) return
+    update((d) => void Object.assign(d.settings, { semesterLabel: label.trim(), schoolYear: year }))
   }
 
-  const [y1, y2] = st.schoolYear.split(/[–-]/).map((x) => x.trim())
+  return (
+    <div onBlur={save}>
+      <Row label="Current semester & school year">
+        <Input aria-label="Semester" className="w-auto" size={14} value={label} onChange={(e) => setLabel(e.target.value)} />
+        <div className="d-flex align-items-center gap-2">
+          <Input
+            aria-label="School year start"
+            className="w-auto text-center"
+            size={5}
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+          />
+          <span className="text-body-tertiary">–</span>
+          <Input
+            aria-label="School year end"
+            className="w-auto text-center"
+            size={5}
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
+        </div>
+      </Row>
+      {problem && (
+        <p role="status" className="mt-2 small fw-semibold text-danger">
+          {problem} Not saved yet.
+        </p>
+      )}
+    </div>
+  )
+}
+
+function AcademicPanel() {
+  const { data, archive, update, toast } = useUser()
+  const st = data.settings
+  const set = <K extends keyof S>(k: K, v: S[K]) => update((d) => void (d.settings[k] = v))
+  const [formulaTarget, setFormulaTarget] = useState(DEFAULT_KEY)
+  const [goalTarget, setGoalTarget] = useState(SEMESTER_KEY)
+  const subject = data.subjects.find((s) => s.id === formulaTarget)
+
+  const saveFormula = (g: Grading) => {
+    update((d) => {
+      if (!subject) return void (d.settings.defaultGrading = cleanGrading(g))
+      const s = d.subjects.find((x) => x.id === subject.id)
+      if (s) setGrading(s, g)
+    })
+    toast(subject ? `Formula saved for ${subject.name}` : 'Default formula saved for new subjects')
+  }
+
   const goalSubject = data.subjects.find((s) => s.id === goalTarget)
   const goal = goalSubject ? goalSubject.goal ?? st.targetGoal : st.targetGoal
   const finalGrade = goalSubject ? subjectGrade(goalSubject) : overallAverage(data.subjects)
@@ -427,86 +485,22 @@ function AcademicPanel() {
         </Row>
 
         <div className="border-top pt-3 vstack gap-3">
-          <Row label="Computation weights" desc="Customize default or per-subject category weights">
+          <Row label="Grading formula" desc="Set the default for new subjects, or change one subject">
             <Select
-              ariaLabel="Subject for computation weight"
+              ariaLabel="Subject for grading formula"
               className="settings-control"
-              value={weightTarget}
-              onChange={setWeightTarget}
+              value={formulaTarget}
+              onChange={setFormulaTarget}
               options={subjectOptions({ value: DEFAULT_KEY, label: 'Default (new subjects)' })}
             />
           </Row>
-
-          <div className="row row-cols-1 row-cols-md-2 g-2">
-            {rows.map((r, i) => (
-              <div key={r.id} className="col d-flex align-items-center gap-2">
-                <Input
-                  aria-label="Category name"
-                  value={r.name}
-                  onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                  onBlur={() => commitWeights(rows)}
-                />
-                <NumBox
-                  label={`${r.name} weight`}
-                  w={64}
-                  value={r.weight}
-                  onCommit={(v) => commitWeights(rows.map((x, j) => (j === i ? { ...x, weight: v } : x)))}
-                />
-                <span className="text-body-tertiary">%</span>
-                {rows.length > 1 && (
-                  <button
-                    type="button"
-                    aria-label={`Remove ${r.name}`}
-                    onClick={() => commitWeights(rows.filter((_, j) => j !== i))}
-                    className="btn-close"
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-
-          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <Btn
-              v="chip"
-              size="sm"
-              onClick={() => setRows([...rows, { id: uid(), name: 'New category', weight: Math.max(0, 100 - total) }])}
-            >
-              + Add category
-            </Btn>
-            <p className={`small fw-semibold ${valid ? 'text-success' : 'text-danger'}`}>
-              Total: {total}% {valid ? '✓' : '(must equal 100%)'}
-            </p>
-          </div>
+          {subject && <Warning text={archiveWarning(archive)} />}
+          <FormulaForm key={subject?.id ?? DEFAULT_KEY} initial={subject ?? st.defaultGrading} onSave={saveFormula} />
         </div>
       </Group>
 
       <Group title="Semester & Target Goal">
-        <Row label="Current semester & school year">
-          <Input
-            aria-label="Semester"
-            className="w-auto"
-            size={14}
-            value={st.semesterLabel}
-            onChange={(e) => set('semesterLabel', e.target.value)}
-          />
-          <div className="d-flex align-items-center gap-2">
-            <Input
-              aria-label="School year start"
-              className="w-auto text-center"
-              size={5}
-              value={y1 ?? ''}
-              onChange={(e) => set('schoolYear', `${e.target.value}–${y2 ?? ''}`)}
-            />
-            <span className="text-body-tertiary">–</span>
-            <Input
-              aria-label="School year end"
-              className="w-auto text-center"
-              size={5}
-              value={y2 ?? ''}
-              onChange={(e) => set('schoolYear', `${y1 ?? ''}–${e.target.value}`)}
-            />
-          </div>
-        </Row>
+        <SemesterFields />
 
         <Row label="Target grade goal" desc="Customize for the whole semester or a specific course">
           <Select
@@ -540,7 +534,7 @@ function AcademicPanel() {
       </Group>
 
       <Group title="Smart Suggestions">
-        <Row label="Required score forecasts" desc="Show the minimum average needed on ungraded items to hit your goal">
+        <Row label="Required score forecasts" desc="Show what ungraded items need for you to pass and to hit your goal">
           <Toggle label="Required score forecasts" on={st.suggestRequiredScore} onChange={(v) => set('suggestRequiredScore', v)} />
         </Row>
         <Row label="Dashboard study suggestions" desc="Display personalized study prompts on Home">

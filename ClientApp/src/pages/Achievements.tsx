@@ -8,11 +8,11 @@ type Filter = 'all' | 'completed' | 'progress' | 'locked'
 
 /** Reusable Figma-aligned Achievements Grid (used on both /Achievements and Profile -> Achievements tab). */
 export function AchievementsBoard() {
-  const { data, update, toast } = useUser()
+  const { allData, update, toast } = useUser()
   const [filter, setFilter] = useState<Filter>('all')
   const [rewardModal, setRewardModal] = useState<Achievement | null>(null)
 
-  const all = achievements(data)
+  const all = achievements(allData)
   const completedCount = all.filter((a) => a.earned).length
 
   const filtered = all.filter((a) => {
@@ -93,7 +93,7 @@ export function AchievementsBoard() {
 
           {filtered.map((a) => {
             const pct = Math.min(100, Math.round((a.current / Math.max(1, a.target)) * 100))
-            const pinned = data.profile.showcase.includes(a.id)
+            const pinned = allData.profile.showcase.includes(a.id)
             return (
               <div key={a.id} className="col">
                 <div className={`achievement d-flex flex-column gap-3 h-100 p-3 gradey-card-hover ${a.earned ? 'achievement-earned' : ''}`}>

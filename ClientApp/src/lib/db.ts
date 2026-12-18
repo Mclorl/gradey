@@ -1,4 +1,4 @@
-import type { Account, Settings, UserData } from './types'
+import type { Account, Category, Grading, Settings, Subject, UserData } from './types'
 
 const USERS = 'gradey:users'
 const SESSION = 'gradey:session'
@@ -26,6 +26,21 @@ function write(key: string, value: unknown) {
   }
 }
 
+const category = (name: string, weight: number): Category => ({ id: name.toLowerCase(), name, weight, scores: [] })
+
+const DEFAULT_GRADING: Grading = {
+  formula: 'minor',
+  parts: [
+    {
+      id: 'class-standing',
+      name: 'Class Standing',
+      weight: 70,
+      categories: [category('Quiz', 35), category('Activities', 30), category('Attendance', 15), category('Homework', 20)],
+    },
+    { id: 'exam', name: 'Exam', weight: 30, categories: [category('Examination', 100)] },
+  ],
+}
+
 export const DEFAULT_SETTINGS: Settings = {
   notifyDeadline: true,
   notifyExam: true,
@@ -45,13 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keyboardShortcuts: false,
   confirmPrompts: true,
   gradeSystem: 'percent',
-  defaultWeights: [
-    { name: 'Examination', weight: 30 },
-    { name: 'Quiz', weight: 25 },
-    { name: 'Activities', weight: 20 },
-    { name: 'Attendance', weight: 10 },
-    { name: 'Homework', weight: 15 },
-  ],
+  defaultGrading: DEFAULT_GRADING,
   semesterLabel: '2nd Semester',
   schoolYear: '2026–2027',
   targetGoal: 90,
@@ -104,12 +113,48 @@ export function freshData(displayName: string): UserData {
   }
 }
 
-export function hydrateData(raw: Partial<UserData> | null, fallbackName = ''): UserData {
+type Weights = { name: string; weight: number }[]
+
+/** Saved data can describe grading as a plain list of weights, without a formula. */
+type SavedSubject = Omit<Subject, keyof Grading> & Partial<Grading> & { categories?: Category[] }
+type SavedSettings = Partial<Settings> & { defaultWeights?: Weights }
+export type SavedData = Omit<Partial<UserData>, 'subjects' | 'semesters' | 'settings'> & {
+  subjects?: SavedSubject[]
+  semesters?: { id: string; label: string; subjects: SavedSubject[] }[]
+  settings?: SavedSettings
+}
+
+/** A plain list of weights is a custom formula with one part worth the whole grade. */
+const onePart = (categories: Category[]): Grading => ({
+  formula: 'custom',
+  parts: [{ id: 'overall', name: 'Overall', weight: 100, categories }],
+})
+
+function hydrateSubject({ categories = [], ...s }: SavedSubject): Subject {
+  const { formula, parts } = onePart(categories)
+  return { ...s, formula: s.formula ?? formula, parts: s.parts ?? parts }
+}
+
+const STOCK_WEIGHTS = 'Examination 30, Quiz 25, Activities 20, Attendance 10, Homework 15'
+
+/** Weights the student chose stay as their default formula; the stock list gives way to the built-in one. */
+function hydrateSettings({ defaultWeights, ...settings }: SavedSettings = {}): Settings {
+  const chosen = defaultWeights && defaultWeights.map((w) => `${w.name} ${w.weight}`).join(', ') !== STOCK_WEIGHTS
+  return {
+    ...DEFAULT_SETTINGS,
+    ...(chosen && { defaultGrading: onePart(defaultWeights.map((w, i) => ({ ...w, id: `category-${i}`, scores: [] }))) }),
+    ...settings,
+  }
+}
+
+export function hydrateData(raw: SavedData | null, fallbackName = ''): UserData {
   const base = freshData(raw?.profile?.displayName ?? fallbackName)
   if (!raw) return base
   return {
     ...base,
     ...raw,
+    subjects: (raw.subjects ?? []).map(hydrateSubject),
+    semesters: (raw.semesters ?? []).map((x) => ({ ...x, subjects: x.subjects.map(hydrateSubject) })),
     profile: {
       ...base.profile,
       ...(raw.profile ?? {}),
@@ -118,7 +163,7 @@ export function hydrateData(raw: Partial<UserData> | null, fallbackName = ''): U
       coverTheme: raw.profile?.coverTheme ?? 'meadow',
     },
     claimedAchievements: raw.claimedAchievements ?? [],
-    settings: { ...DEFAULT_SETTINGS, ...(raw.settings ?? {}) },
+    settings: hydrateSettings(raw.settings),
   }
 }
 
@@ -134,7 +179,7 @@ export function upsertLocalAccount(acc: Account) {
 }
 
 export function loadData(id: string): UserData | null {
-  const d = read<Partial<UserData> | null>(dataKey(id), null)
+  const d = read<SavedData | null>(dataKey(id), null)
   if (!d) return null
   return hydrateData(d)
 }

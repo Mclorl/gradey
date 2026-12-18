@@ -40,26 +40,44 @@ export interface FileMeta {
 export interface ScoreEntry {
   id: string
   label: string
-  score: number
+  /** null until the item is graded */
+  score: number | null
   total: number
-}
-
-export interface Category {
-  id: string
-  name: string
-  weight: number
-  scores: ScoreEntry[]
 }
 
 export type AttendanceStatus = 'present' | 'late' | 'absent'
 
-export interface Subject {
+export interface Category {
+  id: string
+  name: string
+  /** Percent of the formula part it belongs to */
+  weight: number
+  scores: ScoreEntry[]
+  /** What each logged class is worth out of 100, for an attendance category */
+  attendanceWeights?: Record<AttendanceStatus, number>
+}
+
+export type FormulaKind = 'minor' | 'major' | 'custom'
+
+/** One term of a grading formula, such as Class Standing at 70%. */
+export interface FormulaPart {
+  id: string
+  name: string
+  weight: number
+  categories: Category[]
+}
+
+export interface Grading {
+  formula: FormulaKind
+  parts: FormulaPart[]
+}
+
+export interface Subject extends Grading {
   id: string
   name: string
   code: string
   units: number
   goal?: number
-  categories: Category[]
   attendance: { date: string; status: AttendanceStatus }[]
   createdAt: string
 }
@@ -128,7 +146,7 @@ export interface Settings {
   keyboardShortcuts: boolean
   confirmPrompts: boolean
   gradeSystem: 'percent' | 'gpa4' | 'ph'
-  defaultWeights: { name: string; weight: number }[]
+  defaultGrading: Grading
   semesterLabel: string
   schoolYear: string
   targetGoal: number

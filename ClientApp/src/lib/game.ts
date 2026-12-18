@@ -1,6 +1,17 @@
 import { LEVELS, type Level } from '../data/levels'
 import { dayKey, today, uid } from './db'
-import type { Category, Settings, Subject, Todo, Track, TrackLevel, UserData } from './types'
+import type {
+  AttendanceStatus,
+  Category,
+  FormulaPart,
+  ScoreEntry,
+  Settings,
+  Subject,
+  Todo,
+  Track,
+  TrackLevel,
+  UserData,
+} from './types'
 
 export const EXP_PER_LEVEL = 10
 export const LEVEL_EXP = 4
@@ -11,6 +22,11 @@ export function stats(exp: number) {
   const level = Math.floor(exp / EXP_PER_LEVEL)
   return { level, hp: 5 + level * 2, mana: 3 + level, into: exp % EXP_PER_LEVEL, need: EXP_PER_LEVEL }
 }
+
+export const DAILY_JOURNEY_TASK_LIMIT = 11
+
+export const journeyTasksDoneToday = (d: UserData) =>
+  d.tracks.flatMap((t) => t.levels).filter((l) => l.done && l.completedAt && dayKey(new Date(l.completedAt)) === today()).length
 
 export const CLASSES = {
   fighter: { name: 'Fighter', blurb: 'Charges head-first into every deadline.' },
@@ -26,57 +42,101 @@ export const className = (id: string | null | undefined) =>
 
 /* ---------- Grades ---------- */
 
-export const categoryAvg = (c: Category) => {
-  const total = c.scores.reduce((s, x) => s + x.total, 0)
-  return total > 0 ? (c.scores.reduce((s, x) => s + x.score, 0) / total) * 100 : null
+/** Weighted mean of what has a grade so far, so work that isn't graded yet doesn't pull it down. */
+function weightedMean(items: { grade: number | null; weight: number }[]): number | null {
+  const graded = items.filter((x) => x.grade != null)
+  const total = graded.reduce((a, x) => a + x.weight, 0)
+  return total > 0 ? graded.reduce((a, x) => a + x.grade! * x.weight, 0) / total : null
 }
 
-const isAttendance = (c: Category) => /attend/i.test(c.name)
+const round2 = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100)
 
-export function attendanceRate(s: Subject): number | null {
+/** Every score counts from a base of 50: zero earns 50% and a perfect score earns 100%. */
+const onBase50 = (score: number, total: number) => (score / total) * 50 + 50
+
+export const categoryAvg = (c: Category) =>
+  weightedMean(c.scores.map((x) => ({ grade: x.score != null && x.total > 0 ? onBase50(x.score, x.total) : null, weight: 1 })))
+
+export const isAttendance = (c: { name: string }) => /attend/i.test(c.name)
+
+export const DEFAULT_ATTENDANCE: Record<AttendanceStatus, number> = { present: 100, late: 50, absent: 0 }
+
+/** Average of the logged classes out of 100, before base 50. */
+export function attendanceRate(s: Subject, c?: Category): number | null {
   if (!s.attendance.length) return null
-  const pts = s.attendance.reduce((p, a) => p + (a.status === 'present' ? 1 : a.status === 'late' ? 0.5 : 0), 0)
-  return (pts / s.attendance.length) * 100
+  const worth = c?.attendanceWeights ?? DEFAULT_ATTENDANCE
+  return s.attendance.reduce((a, x) => a + worth[x.status], 0) / s.attendance.length
 }
 
-/** Normalized running average: categories without grades yet don't pull the average down. */
-export function subjectGrade(s: Subject): number | null {
-  let w = 0
-  let sum = 0
-  for (const c of s.categories) {
-    const avg = isAttendance(c) ? attendanceRate(s) : categoryAvg(c)
-    if (avg == null) continue
-    w += c.weight
-    sum += avg * c.weight
-  }
-  return w > 0 ? sum / w : null
+export function categoryGrade(s: Subject, c: Category): number | null {
+  if (!isAttendance(c)) return categoryAvg(c)
+  const rate = attendanceRate(s, c)
+  return rate == null ? null : onBase50(rate, 100)
 }
 
-export function overallAverage(subjects: Subject[]): number | null {
-  const graded = subjects.map((s) => ({ g: subjectGrade(s), u: s.units || 1 })).filter((x) => x.g != null)
-  const units = graded.reduce((a, x) => a + x.u, 0)
-  return units ? graded.reduce((a, x) => a + x.g! * x.u, 0) / units : null
-}
+export const partGrade = (s: Subject, p: FormulaPart) =>
+  weightedMean(p.categories.map((c) => ({ grade: categoryGrade(s, c), weight: c.weight })))
+
+const formulaGrade = (s: Subject) => weightedMean(s.parts.map((p) => ({ grade: partGrade(s, p), weight: p.weight })))
+
+export const subjectGrade = (s: Subject) => round2(formulaGrade(s))
+
+export const overallAverage = (subjects: Subject[]) =>
+  round2(weightedMean(subjects.map((s) => ({ grade: subjectGrade(s), weight: s.units || 1 }))))
 
 export function highestGrade(subjects: Subject[]): number | null {
   const vals = subjects.map((s) => subjectGrade(s)).filter((g): g is number => g != null)
   return vals.length ? Math.max(...vals) : null
 }
 
+/** What is left to grade. A category without items counts as one; attendance only counts once logged. */
+export function openItems(s: Subject): { category: Category; entry?: ScoreEntry }[] {
+  return s.parts
+    .filter((p) => p.weight > 0)
+    .flatMap((p) => p.categories)
+    .filter((c) => c.weight > 0 && !isAttendance(c))
+    .flatMap((category) =>
+      category.scores.length
+        ? category.scores.filter((x) => x.score == null).map((entry) => ({ category, entry }))
+        : [{ category }],
+    )
+}
+
+/** The percent of points every open item must earn for the subject to end on `target`. */
 export function requiredScore(s: Subject, target: number): number | null {
-  let gradedW = 0
-  let sum = 0
-  let openW = 0
-  for (const c of s.categories) {
-    const avg = isAttendance(c) ? attendanceRate(s) : categoryAvg(c)
-    if (avg == null) openW += c.weight
-    else {
-      gradedW += c.weight
-      sum += avg * c.weight
-    }
+  const endingWith = (pct: number) =>
+    formulaGrade({
+      ...s,
+      parts: s.parts.map((p) => ({
+        ...p,
+        categories: p.categories.map((c) => ({
+          ...c,
+          scores: (c.scores.length ? c.scores : [{ id: '', label: '', score: null, total: 100 }]).map((x) =>
+            x.score == null ? { ...x, score: (x.total * pct) / 100 } : x,
+          ),
+        })),
+      })),
+    })
+  const low = endingWith(0)
+  const high = endingWith(100)
+  if (low == null || high == null || high <= low) return null
+  return Math.round(((target - low) / (high - low)) * 1e6) / 1e4
+}
+
+/** Rounds a needed score up, ignoring floating-point dust such as 42.0000001. */
+export const ceilScore = (n: number) => Math.ceil(n - 1e-4)
+
+/** What the last ungraded item needs for a passing grade, while that is still needed and possible. */
+export function passingAlert(s: Subject, passing: number): { label: string; percent: number; points?: number; total?: number } | null {
+  const open = openItems(s)
+  const need = open.length === 1 ? requiredScore(s, passing) : null
+  if (need == null || need <= 0 || need > 100) return null
+  const { category, entry } = open[0]
+  return {
+    label: entry?.label ?? category.name,
+    percent: ceilScore(need),
+    ...(entry && { points: ceilScore((need * entry.total) / 100), total: entry.total }),
   }
-  if (openW <= 0) return null
-  return (target * (gradedW + openW) - sum) / openW
 }
 
 export function formatGrade(pct: number | null, system: Settings['gradeSystem']) {
@@ -96,10 +156,11 @@ export function formatGrade(pct: number | null, system: Settings['gradeSystem'])
     ]
     return table.find(([min]) => pct >= min)?.[1] ?? '5.00'
   }
-  return `${pct.toFixed(1)}%`
+  return `${pct.toFixed(2)}%`
 }
 
-export const weightsTotal = (ws: { weight: number }[]) => ws.reduce((s, w) => s + (Number(w.weight) || 0), 0)
+export const weightsTotal = (ws: { weight: number }[]) =>
+  Math.round(ws.reduce((s, w) => s + (Number(w.weight) || 0), 0) * 100) / 100
 
 /* ---------- Smart suggestions & daily quests ---------- */
 
@@ -123,7 +184,8 @@ export function suggestions(d: UserData): Suggestion[] {
   for (const s of d.subjects) {
     const g = subjectGrade(s)
     const target = s.goal ?? st.targetGoal
-    const weakest = [...s.categories]
+    const weakest = s.parts
+      .flatMap((p) => p.categories)
       .map((c) => ({ c, avg: categoryAvg(c) }))
       .filter((x) => x.avg != null)
       .sort((a, b) => a.avg! - b.avg!)[0]
@@ -134,7 +196,7 @@ export function suggestions(d: UserData): Suggestion[] {
         subjectId: s.id,
         subject: s.name,
         cue: 'BELOW TARGET',
-        headline: `${(target - g).toFixed(1)}% below target. Focus next study session on ${focus}`,
+        headline: `${(target - g).toFixed(2)}% below target. Focus next study session on ${focus}`,
         detail: `Review your lowest ${focus.toLowerCase()} results first, then redo one problem from each without notes.`,
         next: `Next step: Start the ${s.code || s.name} ${focus} review daily quest.`,
         minutes: st.focusMinutes,
@@ -143,8 +205,8 @@ export function suggestions(d: UserData): Suggestion[] {
     }
     if (st.suggestRequiredScore) {
       const req = requiredScore(s, target)
-      const open = s.categories.find((c) => !c.scores.length && !isAttendance(c))
-      if (req != null && open && !out.some((o) => o.subjectId === s.id)) {
+      const open = openItems(s)[0]?.category
+      if (req != null && req > 0 && open && !out.some((o) => o.subjectId === s.id)) {
         out.push({
           id: `req-${s.id}`,
           subjectId: s.id,
@@ -153,7 +215,7 @@ export function suggestions(d: UserData): Suggestion[] {
           headline:
             req > 100
               ? `Your ${target}% goal is out of reach this term—aim for your best on ${open.name}`
-              : `Need ${Math.max(0, Math.ceil(req))}% on upcoming ${open.name} to stay on track for your ${target}% goal`,
+              : `Need ${ceilScore(req)}% of the points on upcoming ${open.name} to stay on track for your ${target}% goal`,
           detail: 'Start with previous mistakes, then practice a short mixed set without your notes.',
           next: 'Next step: Do one timed practice set.',
           minutes: st.focusMinutes,
@@ -399,7 +461,13 @@ export const formatDate = (iso: string) => {
   return `${d.toLocaleString('en-US', { month: 'short' })}. ${d.getDate()}, ${d.getFullYear()}`
 }
 
-export const sortTodos = (ts: Todo[]) => [...ts].sort((a, b) => a.deadline.localeCompare(b.deadline))
+const INTENSITY_ORDER = { heavy: 0, medium: 1, light: 2 }
+
+export const sortTodos = (ts: Todo[], by: 'due' | 'intensity' = 'due') =>
+  [...ts].sort(
+    (a, b) =>
+      (by === 'intensity' ? INTENSITY_ORDER[a.intensity] - INTENSITY_ORDER[b.intensity] : 0) || a.deadline.localeCompare(b.deadline),
+  )
 
 export const EMBLEMS = ['/assets/dbda441197f72878.svg', '/assets/281d8a5d6ff4893b.svg', '/assets/240cd2da36087e80.svg']
 export const EMBLEM_SIZES = [52, 60, 56]

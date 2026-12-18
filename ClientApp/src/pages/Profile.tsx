@@ -90,7 +90,7 @@ function YearlyHeatmap({ map }: { map: Record<string, number> }) {
 }
 
 export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void }) {
-  const { data, account, update, toast } = useUser()
+  const { data, allData, account, update, toast } = useUser()
   const [tab, setTab] = useState<'overview' | 'achievements' | 'activity'>('overview')
   const [bio, setBio] = useState(data.profile.bio)
   const [editingBio, setEditingBio] = useState(false)
@@ -99,7 +99,7 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
   const s = stats(data.exp)
   const avg = overallAverage(data.subjects)
   const hi = highestGrade(data.subjects)
-  const ach = achievements(data)
+  const ach = achievements(allData)
   const showcase = ach.filter((a) => data.profile.showcase.includes(a.id) && a.earned)
   const coverKey: CoverTheme = data.profile.coverTheme ?? 'meadow'
   const cover = COVER_STYLES[coverKey]

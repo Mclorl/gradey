@@ -2,18 +2,26 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as db from './db'
 import { overallAverage, setConfirmPrompts, setDateFormat, stats } from './game'
 import { normalizeInitialPage, PAGE_PATHS, pageFromPathname } from './routes'
-import type { Account, Activity, MvcBootstrap, Page, UserData } from './types'
+import { editSemester, findSemester, viewSemester } from './semesters'
+import type { Account, Activity, MvcBootstrap, Page, Semester, UserData } from './types'
 
 export type Mutator = (d: UserData) => void
 
 interface Ctx {
   account: Account | null
+  /** The selected semester's data: its subjects, journeys and tasks. */
   data: UserData | null
+  /** Data across every semester, for totals such as achievements. */
+  allData: UserData | null
+  /** The archived semester being viewed, or null for the current one. */
+  archive: Semester | null
+  selectSemester: (id: string | null) => void
   page: Page
   dbConnected: boolean
   initialSettingsTab?: string
   go: (p: Page) => void
-  update: (fn: Mutator) => void
+  /** Changes the selected semester's data, or another semester's when given (null is the current one). */
+  update: (fn: Mutator, semester?: string | null) => void
   refresh: () => void
   signUp: (username: string, email: string, password: string) => Promise<string | null>
   signIn: (identifier: string, password: string) => Promise<string | null>
@@ -39,7 +47,7 @@ export function useApp() {
 
 export function useUser() {
   const c = useApp()
-  return c as Ctx & { account: Account; data: UserData }
+  return c as Ctx & { account: Account; data: UserData; allData: UserData }
 }
 
 export function log(d: UserData, text: string, kind: Activity['kind']) {
@@ -55,12 +63,14 @@ export function grantExp(d: UserData, amount: number, reason: string) {
   d.expLog = d.expLog.slice(-300)
 }
 
+const SEMESTER_KEY = 'gradey:semester'
+
 const PUBLIC: Page[] = ['landing', 'auth']
 
 function parseServerState(raw?: string | null, fallbackName = ''): UserData | null {
   if (!raw || raw === '{}') return null
   try {
-    const parsed = JSON.parse(raw) as Partial<UserData>
+    const parsed = JSON.parse(raw) as db.SavedData
     if (!parsed || typeof parsed !== 'object' || Object.keys(parsed).length === 0) return null
     return db.hydrateData(parsed, fallbackName)
   } catch {
@@ -135,6 +145,15 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
     if (requested === 'landing') return 'landing'
     return db.loadData(accountId)?.settings.startupPage ?? 'home'
   })
+
+  const [semesterId, setSemesterId] = useState<string | null>(() => sessionStorage.getItem(SEMESTER_KEY))
+  const selectSemester = useCallback((id: string | null) => {
+    setSemesterId(id)
+    if (id) sessionStorage.setItem(SEMESTER_KEY, id)
+    else sessionStorage.removeItem(SEMESTER_KEY)
+  }, [])
+  const view = useMemo(() => data && viewSemester(data, semesterId), [data, semesterId])
+  const archive = data && findSemester(data, semesterId)
 
   const [toastMsg, setToast] = useState<{ id: number; msg: string } | null>(null)
   const [loading, setLoading] = useState<'on' | 'leaving' | null>(null)
@@ -268,10 +287,9 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
   }, [syncToBackend])
 
   const update = useCallback(
-    (fn: Mutator) => {
+    (fn: Mutator, semester: string | null = semesterId) => {
       if (!accountId || !dataRef.current) return
-      const next = structuredClone(dataRef.current)
-      fn(next)
+      const next = editSemester(structuredClone(dataRef.current), semester, fn)
       next.lastActive = new Date().toISOString()
       if (!db.saveData(accountId, next)) {
         setToast({ id: Date.now(), msg: 'Browser storage is full — try removing large study files.' })
@@ -281,7 +299,7 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
       if (accountRef.current?.serverSynced) db.markPending(accountId, next.lastActive)
       syncToBackend(accountRef.current, next)
     },
-    [accountId, syncToBackend],
+    [accountId, semesterId, syncToBackend],
   )
 
   const begin = (acc: Account, initialData?: UserData | null, pushLocal = false) => {
@@ -307,7 +325,10 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
   const value = useMemo<Ctx>(
     () => ({
       account,
-      data,
+      data: view,
+      allData: data,
+      archive,
+      selectSemester,
       page,
       dbConnected: !!bootstrap.dbConnected,
       initialSettingsTab: bootstrap.initialTab,
@@ -411,6 +432,7 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
         return null
       },
       signOut: () => {
+        selectSemester(null)
         if (syncTimer.current) {
           window.clearTimeout(syncTimer.current)
           syncTimer.current = null
@@ -443,7 +465,7 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [account, data, page, update, refresh, toastMsg, loading, sessionExpired],
+    [account, data, view, archive, page, update, refresh, toastMsg, loading, sessionExpired],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

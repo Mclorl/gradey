@@ -3,8 +3,9 @@ import { Btn, Card, CountPill, Dialog, Input, Label, PageWrap, Pill, Progress, S
 import { log, useUser } from '../lib/AppContext'
 import { uid } from '../lib/db'
 import { CARD_TONES, EMBLEM_SIZES, EMBLEMS, formatGrade, subjectGrade } from '../lib/game'
-import { newSubject, nextSemester, removeSubject } from '../lib/subjects'
-import type { Subject } from '../lib/types'
+import { archiveWarning, moveToCurrent, parseSchoolYear, semesterExists, subjectExists } from '../lib/semesters'
+import { newSubject, nextSemester, removeSubject, setGrading } from '../lib/subjects'
+import type { Semester, Subject } from '../lib/types'
 import { DeleteSubjectModal, SubjectModal } from '../modals/SubjectModals'
 
 function Emblem({ i }: { i: number }) {
@@ -17,16 +18,17 @@ function Emblem({ i }: { i: number }) {
 }
 
 export default function ManageSubjects() {
-  const { data, update, go, toast } = useUser()
-  const [viewing, setViewing] = useState<string | null>(null)
+  const { data, allData, archive, selectSemester, update, go, toast } = useUser()
   const [menu, setMenu] = useState(false)
   const [expandedWeights, setExpandedWeights] = useState<Record<string, boolean>>({})
-  const [modal, setModal] = useState<null | { kind: 'add' } | { kind: 'edit' | 'delete'; s: Subject } | { kind: 'semester' }>(null)
+  const [modal, setModal] = useState<null | { kind: 'add' } | { kind: 'edit' | 'delete' | 'move'; s: Subject } | { kind: 'semester' | 'rename' }>(() =>
+    sessionStorage.getItem('gradey:open-add-subject') ? { kind: 'add' } : null,
+  )
+  useEffect(() => sessionStorage.removeItem('gradey:open-add-subject'), [])
   const menuRef = useRef<HTMLDivElement>(null)
 
   const st = data.settings
-  const archive = data.semesters.find((x) => x.id === viewing) ?? null
-  const list = archive ? archive.subjects : data.subjects
+  const list = data.subjects
 
   useEffect(() => {
     if (!menu) return
@@ -68,25 +70,33 @@ export default function ManageSubjects() {
                     role="menuitem"
                     type="button"
                     onClick={() => {
-                      setViewing(sem.id)
+                      selectSemester(sem.id)
                       setMenu(false)
                     }}
-                    className={`dropdown-item fw-semibold ${viewing === sem.id ? 'active' : ''}`}
+                    className={`dropdown-item fw-semibold ${archive?.id === sem.id ? 'active' : ''}`}
                   >
                     {sem.label}
-                    <span className="d-block small fw-normal text-body-secondary">{sem.subjects.length} subjects</span>
+                    <span className="d-block small fw-normal text-body-secondary">
+                      {sem.subjects.length} {sem.subjects.length === 1 ? 'subject' : 'subjects'}
+                    </span>
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          <Pill tone="dark" onClick={() => setModal({ kind: 'semester' })}>
-            <span>+</span> New Semester
-          </Pill>
+          {archive ? (
+            <Pill tone="dark" onClick={() => setModal({ kind: 'rename' })}>
+              Rename
+            </Pill>
+          ) : (
+            <Pill tone="dark" onClick={() => setModal({ kind: 'semester' })}>
+              <span>+</span> New Semester
+            </Pill>
+          )}
 
           {archive ? (
-            <Pill tone="orange" onClick={() => setViewing(null)}>
+            <Pill tone="orange" onClick={() => selectSemester(null)}>
               ← Current term
             </Pill>
           ) : (
@@ -124,7 +134,7 @@ export default function ManageSubjects() {
           <div className="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3 anim-stagger">
             {list.map((s, i) => {
               const tone = CARD_TONES[i % CARD_TONES.length]
-              const track = data.tracks.find((t) => t.subjectId === s.id)
+              const levels = data.tracks.filter((t) => t.subjectId === s.id).flatMap((t) => t.levels)
               const g = subjectGrade(s)
               const showWeights = expandedWeights[s.id] ?? true
               return (
@@ -164,11 +174,22 @@ export default function ManageSubjects() {
                         <span>{showWeights ? '▾' : '▸'}</span>
                       </button>
                       {showWeights && (
-                        <div className="d-flex flex-wrap gap-1 mt-2 anim-accordion-in">
-                          {s.categories.map((c) => (
-                            <span key={c.id} className="badge rounded-pill bg-body-tertiary text-body-secondary">
-                              {c.name} {c.weight}%
-                            </span>
+                        <div className="vstack gap-2 mt-2 anim-accordion-in">
+                          {s.parts.map((p) => (
+                            <div key={p.id}>
+                              {s.parts.length > 1 && (
+                                <p className="mb-1 small fw-semibold">
+                                  {p.name} {p.weight}%
+                                </p>
+                              )}
+                              <div className="d-flex flex-wrap gap-1">
+                                {p.categories.map((c) => (
+                                  <span key={c.id} className="badge rounded-pill bg-body-tertiary text-body-secondary">
+                                    {c.name} {c.weight}%
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
                           ))}
                         </div>
                       )}
@@ -177,22 +198,25 @@ export default function ManageSubjects() {
                     {/* Footer */}
                     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-auto border-top border-dark border-opacity-10 pt-3">
                       <span className="badge rounded-pill bg-body-tertiary text-body-secondary">
-                        {archive
-                          ? 'Archived track'
-                          : track
-                            ? `Journey · ${track.levels.filter((l) => l.done).length}/${track.levels.length}`
-                            : 'No journey yet'}
+                        {levels.length
+                          ? `Journey · ${levels.filter((l) => l.done).length}/${levels.length}`
+                          : 'No journey yet'}
                       </span>
-                      {!archive && (
-                        <div className="d-flex gap-2">
-                          <Btn v="ghost" size="sm" onClick={() => setModal({ kind: 'edit', s })}>
-                            Edit
+                      <div className="d-flex gap-2">
+                        {archive && (
+                          <Btn v="ghost" size="sm" onClick={() => setModal({ kind: 'move', s })}>
+                            Move to current
                           </Btn>
+                        )}
+                        <Btn v="ghost" size="sm" onClick={() => setModal({ kind: 'edit', s })}>
+                          Edit
+                        </Btn>
+                        {!archive && (
                           <Btn v="ghost" size="sm" className="text-danger" onClick={() => setModal({ kind: 'delete', s })}>
                             Delete
                           </Btn>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -214,12 +238,12 @@ export default function ManageSubjects() {
 
       {modal?.kind === 'add' && (
         <SubjectModal
-          defaults={st.defaultWeights}
+          defaults={st.defaultGrading}
           onClose={() => setModal(null)}
           onSave={(v) =>
             update((d) => {
               const s = newSubject(v.name, v.code, d.settings, v.units)
-              s.categories = v.categories
+              setGrading(s, v.grading)
               d.subjects.push(s)
               log(d, `Added subject ${s.name}`, 'subject')
             })
@@ -229,12 +253,15 @@ export default function ManageSubjects() {
       {modal?.kind === 'edit' && (
         <SubjectModal
           subject={modal.s}
-          defaults={st.defaultWeights}
+          defaults={st.defaultGrading}
+          warning={archiveWarning(archive)}
           onClose={() => setModal(null)}
-          onSave={(v) =>
+          onSave={({ grading, ...v }) =>
             update((d) => {
               const s = d.subjects.find((x) => x.id === modal.s.id)
-              if (s) Object.assign(s, v)
+              if (!s) return
+              Object.assign(s, v)
+              setGrading(s, grading)
             })
           }
         />
@@ -251,10 +278,38 @@ export default function ManageSubjects() {
           }
         />
       )}
-      {modal?.kind === 'semester' && (
-        <NewSemesterModal
+      {modal?.kind === 'move' && archive && (
+        <MoveSubjectModal
+          subject={modal.s}
+          from={archive.label}
+          to={`${st.semesterLabel} · ${st.schoolYear}`}
+          taken={subjectExists(allData.subjects, modal.s)}
+          onClose={() => setModal(null)}
+          onConfirm={() => {
+            update((d) => moveToCurrent(d, modal.s.id), null)
+            if (archive.subjects.length === 1) selectSemester(null)
+            toast(`${modal.s.name} moved to ${st.semesterLabel} · ${st.schoolYear}`)
+          }}
+        />
+      )}
+      {modal?.kind === 'rename' && archive && (
+        <SemesterModal
+          archive={archive}
           onClose={() => setModal(null)}
           onConfirm={(label, year) => {
+            update((d) => {
+              const x = d.semesters.find((y) => y.id === archive.id)
+              if (x) x.label = `${label} · ${year}`
+            })
+            toast(`Semester renamed to ${label} · ${year}`)
+          }}
+        />
+      )}
+      {modal?.kind === 'semester' && (
+        <SemesterModal
+          onClose={() => setModal(null)}
+          onConfirm={(label, year) => {
+            const renaming = data.subjects.length === 0
             update((d) => {
               if (d.subjects.length) {
                 d.semesters.push({
@@ -266,10 +321,9 @@ export default function ManageSubjects() {
               d.subjects = []
               d.settings.semesterLabel = label
               d.settings.schoolYear = year
-              log(d, `Started ${label} · ${year}`, 'subject')
+              log(d, `${renaming ? 'Renamed semester to' : 'Started'} ${label} · ${year}`, 'subject')
             })
-            setViewing(null)
-            toast(`Welcome to ${label} · ${year}!`)
+            toast(renaming ? `Semester renamed to ${label} · ${year}` : `Welcome to ${label} · ${year}!`)
           }}
         />
       )}
@@ -277,36 +331,111 @@ export default function ManageSubjects() {
   )
 }
 
-function NewSemesterModal({ onClose, onConfirm }: { onClose: () => void; onConfirm: (label: string, year: string) => void }) {
-  const { data } = useUser()
-  const n = nextSemester(data.settings.semesterLabel, data.settings.schoolYear)
-  const [label, setLabel] = useState(n.label)
-  const [year, setYear] = useState(n.year)
-
+function MoveSubjectModal({
+  subject,
+  from,
+  to,
+  taken,
+  onConfirm,
+  onClose,
+}: {
+  subject: Subject
+  from: string
+  to: string
+  taken: boolean
+  onConfirm: () => void
+  onClose: () => void
+}) {
   return (
     <Dialog
-      eyebrow="MANAGE SUBJECTS"
-      title="Start a new semester"
+      title={`Move ${subject.name}?`}
       onClose={onClose}
-      width={500}
-      description={`Your ${data.subjects.length} current subject${data.subjects.length === 1 ? '' : 's'} will archive under Previous Semester.`}
+      width={450}
+      description={
+        taken
+          ? `${to} already has a subject with this name and code, so this one can’t be moved there.`
+          : `It leaves ${from} and joins ${to}, with its scores, journeys, and tasks. You can’t move it back.`
+      }
       footer={
         <>
           <Btn v="ghost" onClick={onClose}>
             Cancel
           </Btn>
           <Btn
-            disabled={!label.trim() || !year.trim()}
+            disabled={taken}
             onClick={() => {
-              onConfirm(label.trim(), year.trim())
+              onConfirm()
               onClose()
             }}
           >
-            Start semester
+            Move subject
+          </Btn>
+        </>
+      }
+    />
+  )
+}
+
+/** Starts the next semester, or renames one: the given archive, or a current semester without subjects. */
+function SemesterModal({
+  archive,
+  onClose,
+  onConfirm,
+}: {
+  archive?: Semester
+  onClose: () => void
+  onConfirm: (label: string, year: string) => void
+}) {
+  const { data } = useUser()
+  const [start] = useState(() => {
+    if (archive) {
+      const [label, year = ''] = archive.label.split(' · ')
+      return { label, year }
+    }
+    const n = nextSemester(data.settings.semesterLabel)
+    let y = parseInt(n.year, 10)
+    while (semesterExists(data, n.label, `${y}–${y + 1}`)) y++
+    return { label: n.label, year: `${y}–${y + 1}` }
+  })
+  const [label, setLabel] = useState(start.label)
+  const [year, setYear] = useState(start.year)
+  const validYear = parseSchoolYear(year)
+  const taken = !!validYear && semesterExists(data, label, validYear, archive?.id)
+  const count = data.subjects.length
+  const starting = !archive && count > 0
+  const current = `${data.settings.semesterLabel} · ${data.settings.schoolYear}`
+
+  return (
+    <Dialog
+      eyebrow="MANAGE SUBJECTS"
+      title={starting ? 'Start a new semester' : 'Rename this semester'}
+      onClose={onClose}
+      width={500}
+      description={starting ? `Your ${count} current subject${count === 1 ? '' : 's'} will archive under Previous Semester.` : undefined}
+      footer={
+        <>
+          <Btn v="ghost" onClick={onClose}>
+            Cancel
+          </Btn>
+          <Btn
+            disabled={!label.trim() || !validYear || taken}
+            onClick={() => {
+              if (!validYear) return
+              onConfirm(label.trim(), validYear)
+              onClose()
+            }}
+          >
+            {starting ? 'Start semester' : 'Rename semester'}
           </Btn>
         </>
       }
     >
+      {!archive && count === 0 && (
+        <div role="alert" className="alert alert-warning fw-semibold">
+          {current} has no subjects yet, so this will rename it instead of creating a new semester. Add a subject first if you want to
+          keep it in Previous Semester.
+        </div>
+      )}
       <div className="row row-cols-1 row-cols-sm-2 g-3">
         <div className="col">
           <Label>Semester</Label>
@@ -317,6 +446,16 @@ function NewSemesterModal({ onClose, onConfirm }: { onClose: () => void; onConfi
           <Input value={year} onChange={(e) => setYear(e.target.value)} />
         </div>
       </div>
+      {!validYear && (
+        <p role="status" className="fw-semibold text-danger">
+          Write the school year as two years in a row, like 2026–2027.
+        </p>
+      )}
+      {taken && (
+        <p role="status" className="fw-semibold text-danger">
+          You already have a semester named {label.trim()} · {year.trim()}. Use a different semester or school year.
+        </p>
+      )}
     </Dialog>
   )
 }

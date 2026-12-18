@@ -12,7 +12,7 @@ export function Dialog({
   description,
   footer,
 }: {
-  eyebrow: string
+  eyebrow?: string
   title: string
   onClose: () => void
   children?: ReactNode
@@ -42,7 +42,7 @@ export function Dialog({
         <div role="dialog" aria-modal="true" aria-label={title} className="modal-content anim-card-pop">
           <div className="modal-header">
             <div>
-              <p className="eyebrow">{eyebrow}</p>
+              {eyebrow && <p className="eyebrow">{eyebrow}</p>}
               <h2 className="modal-title">{title}</h2>
             </div>
             <button type="button" className="btn-close" aria-label="Close dialog" onClick={onClose} />
@@ -107,6 +107,30 @@ export function Label({ children, aside }: { children: ReactNode; aside?: ReactN
 
 export function Input({ className = '', ...p }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={`form-control ${className}`} {...p} />
+}
+
+/** Number field that selects its value on focus and drops leading zeros. An empty field gives null. */
+export function NumberInput({
+  value,
+  onChange,
+  ...p
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'> & {
+  value: number | null
+  onChange: (v: number | null) => void
+}) {
+  return (
+    <Input
+      type="number"
+      value={value ?? ''}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => {
+        const text = e.target.value.replace(/^0+(?=\d)/, '')
+        if (text !== e.target.value) e.target.value = text
+        onChange(text === '' ? null : Number(text))
+      }}
+      {...p}
+    />
+  )
 }
 
 export function Select({

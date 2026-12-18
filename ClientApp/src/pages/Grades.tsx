@@ -1,18 +1,33 @@
 import { useState } from 'react'
 import { Btn, Card, CountPill, PageWrap, Pill, SectionTitle } from '../components/ui'
 import { log, useUser } from '../lib/AppContext'
-import { attendanceRate, CARD_TONES, categoryAvg, formatGrade, overallAverage, requiredScore, subjectGrade } from '../lib/game'
-import { newSubject, removeSubject } from '../lib/subjects'
+import {
+  attendanceRate,
+  CARD_TONES,
+  categoryGrade,
+  ceilScore,
+  formatGrade,
+  isAttendance,
+  overallAverage,
+  partGrade,
+  passingAlert,
+  requiredScore,
+  subjectGrade,
+} from '../lib/game'
+import { archiveWarning } from '../lib/semesters'
+import { FORMULAS, newSubject, removeSubject, setGrading } from '../lib/subjects'
 import type { Category, Subject } from '../lib/types'
 import { AttendanceModal, DeleteSubjectModal, ScoreModal, SubjectModal } from '../modals/SubjectModals'
 
 type M =
   | { kind: 'add' }
-  | { kind: 'details' | 'delete' | 'attend'; s: Subject }
+  | { kind: 'details' | 'delete'; s: Subject }
+  | { kind: 'attend'; s: Subject; c?: Category }
   | { kind: 'score'; s: Subject; c: Category }
 
 export default function Grades() {
-  const { data, update } = useUser()
+  const { data, archive, update } = useUser()
+  const warning = archiveWarning(archive)
   const st = data.settings
   const [m, setM] = useState<M | null>(null)
   const close = () => setM(null)
@@ -33,12 +48,14 @@ export default function Grades() {
         <div>
           <h1>Grades</h1>
           <p className="mt-1 text-body-secondary">
-            {st.semesterLabel} · {st.schoolYear} · Target {st.targetGoal}%
+            {archive ? archive.label : `${st.semesterLabel} · ${st.schoolYear}`} · Target {st.targetGoal}%
           </p>
         </div>
-        <Pill tone="orange" onClick={() => setM({ kind: 'add' })}>
-          <span>+</span> Add Subject
-        </Pill>
+        {!archive && (
+          <Pill tone="orange" onClick={() => setM({ kind: 'add' })}>
+            <span>+</span> Add Subject
+          </Pill>
+        )}
       </div>
 
       {/* KPI Row */}
@@ -57,7 +74,7 @@ export default function Grades() {
                 ? 'Log scores to track goal'
                 : overall >= st.targetGoal
                   ? 'On track ✓'
-                  : `${(st.targetGoal - overall).toFixed(1)}% below target`,
+                  : `${(st.targetGoal - overall).toFixed(2)}% below target`,
           },
           {
             k: 'Subjects',
@@ -81,9 +98,11 @@ export default function Grades() {
           <p className="mx-auto mt-2 empty-copy text-body-secondary">
             Add your enrolled subjects to start computing weighted grades, tracking attendance, and forecasting required scores.
           </p>
-          <Pill tone="orange" className="mt-3" onClick={() => setM({ kind: 'add' })}>
-            + Add Subject
-          </Pill>
+          {!archive && (
+            <Pill tone="orange" className="mt-3" onClick={() => setM({ kind: 'add' })}>
+              + Add Subject
+            </Pill>
+          )}
         </Card>
       )}
 
@@ -91,77 +110,101 @@ export default function Grades() {
         const g = subjectGrade(s)
         const target = s.goal ?? st.targetGoal
         const req = requiredScore(s, target)
+        const pass = passingAlert(s, st.passingGrade)
+        const rate = attendanceRate(s)
         const tone = CARD_TONES[i % CARD_TONES.length]
         return (
           <Card key={s.id} bodyClassName="vstack gap-3">
             <SectionTitle
               title={s.name}
-              sub={`${s.code || 'No course code'} · ${s.units} unit${s.units === 1 ? '' : 's'} · Target ${target}%`}
+              sub={`${s.code || 'No course code'} · ${s.units} unit${s.units === 1 ? '' : 's'} · ${FORMULAS[s.formula]} · Target ${target}%`}
               right={
                 <div className="d-flex flex-wrap align-items-center gap-2">
                   <CountPill>{formatGrade(g, st.gradeSystem)}</CountPill>
                   <Btn v="ghost" size="sm" onClick={() => setM({ kind: 'details', s })}>
                     Details
                   </Btn>
-                  <Btn v="ghost" size="sm" className="text-danger" onClick={() => setM({ kind: 'delete', s })}>
-                    Delete
-                  </Btn>
+                  {!archive && (
+                    <Btn v="ghost" size="sm" className="text-danger" onClick={() => setM({ kind: 'delete', s })}>
+                      Delete
+                    </Btn>
+                  )}
                 </div>
               }
             />
 
-            <div className="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3">
-              {s.categories.map((c) => {
-                const att = /attend/i.test(c.name)
-                const avg = att ? attendanceRate(s) : categoryAvg(c)
-                return (
-                  <div key={c.id} className="col">
-                    <div
-                      className="d-flex flex-column h-100 rounded-3 p-3"
-                      style={{ background: tone.bg, border: `1px solid ${tone.border}` }}
-                    >
-                      <div className="d-flex align-items-center justify-content-between gap-2">
-                        <p className="fw-bold text-truncate">{c.name}</p>
-                        <span className="badge rounded-pill bg-body text-body-secondary">{c.weight}%</span>
-                      </div>
-                      <p className="my-1 fs-4 fw-bold">{avg == null ? '—' : `${avg.toFixed(1)}%`}</p>
-                      <p className="mb-3 small text-body-secondary">
-                        {att
-                          ? `${s.attendance.length} class${s.attendance.length === 1 ? '' : 'es'} logged`
-                          : `${c.scores.length} score${c.scores.length === 1 ? '' : 's'} recorded`}
-                      </p>
-                      <Btn
-                        v="ghost"
-                        size="sm"
-                        className="mt-auto"
-                        onClick={() => setM(att ? { kind: 'attend', s } : { kind: 'score', s, c })}
-                      >
-                        {att ? 'Log attendance' : 'Edit scores'}
-                      </Btn>
+            {s.parts.map((p) => {
+              const earned = partGrade(s, p)
+              return (
+                <div key={p.id}>
+                  {s.parts.length > 1 && (
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                      <h3 className="h5">
+                        {p.name} <span className="fw-medium text-body-secondary">· {p.weight}%</span>
+                      </h3>
+                      <p className="fw-bold">{earned == null ? '—' : `${earned.toFixed(2)}%`}</p>
                     </div>
+                  )}
+                  <div className="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3">
+                    {p.categories.map((c) => {
+                      const att = isAttendance(c)
+                      const avg = categoryGrade(s, c)
+                      const items = c.scores.length
+                      const done = c.scores.filter((x) => x.score != null).length
+                      return (
+                        <div key={c.id} className="col">
+                          <div
+                            className="d-flex flex-column h-100 rounded-3 p-3"
+                            style={{ background: tone.bg, border: `1px solid ${tone.border}` }}
+                          >
+                            <div className="d-flex align-items-center justify-content-between gap-2">
+                              <p className="fw-bold text-truncate">{c.name}</p>
+                              <span className="badge rounded-pill bg-body text-body-secondary">{c.weight}%</span>
+                            </div>
+                            <p className="my-1 fs-4 fw-bold">{avg == null ? '—' : `${avg.toFixed(2)}%`}</p>
+                            <p className="mb-3 small text-body-secondary">
+                              {att
+                                ? `${s.attendance.length} class${s.attendance.length === 1 ? '' : 'es'} logged`
+                                : done < items
+                                  ? `${done} of ${items} graded`
+                                  : `${items} score${items === 1 ? '' : 's'} recorded`}
+                            </p>
+                            <Btn v="ghost" size="sm" className="mt-auto" onClick={() => setM({ kind: att ? 'attend' : 'score', s, c })}>
+                              {att ? 'Log attendance' : 'Edit scores'}
+                            </Btn>
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
-                )
-              })}
-            </div>
+                </div>
+              )
+            })}
 
-            {!s.categories.some((c) => /attend/i.test(c.name)) && (
+            {!s.parts.some((p) => p.categories.some(isAttendance)) && (
               <div className="d-flex align-items-center justify-content-between gap-2 rounded-2 border bg-body-tertiary px-3 py-2">
-                <p className="fw-semibold">
-                  Attendance: {attendanceRate(s) == null ? '—' : `${attendanceRate(s)!.toFixed(0)}%`}
-                </p>
+                <p className="fw-semibold">Attendance: {rate == null ? '—' : `${rate.toFixed(0)}%`}</p>
                 <Btn v="chip" size="sm" onClick={() => setM({ kind: 'attend', s })}>
                   Edit attendance
                 </Btn>
               </div>
             )}
 
-            {req != null && st.suggestRequiredScore && (
-              <div className="alert alert-warning fw-semibold">
-                {req > 100
-                  ? `Reaching ${target}% isn't mathematically possible with the remaining ungraded weight — aim for your best finish.`
-                  : req <= 0
-                    ? `You’ve already secured your ${target}% target goal for this course.`
-                    : `Score an average of ${Math.ceil(req)}% on remaining requirements to reach ${target}%.`}
+            {st.suggestRequiredScore && req != null && (
+              <div className="alert alert-warning fw-semibold vstack gap-1">
+                {pass && (
+                  <p>
+                    One item left: score at least {pass.percent}%{pass.points != null && ` (${pass.points}/${pass.total})`} on {pass.label}{' '}
+                    to pass with {st.passingGrade}%.
+                  </p>
+                )}
+                <p>
+                  {req > 100
+                    ? `Reaching ${target}% isn't mathematically possible with the remaining ungraded weight — aim for your best finish.`
+                    : req <= 0
+                      ? `You’ve already secured your ${target}% target goal for this course.`
+                      : `Score at least ${ceilScore(req)}% of the points on each item left to reach ${target}%.`}
+                </p>
               </div>
             )}
           </Card>
@@ -170,12 +213,12 @@ export default function Grades() {
 
       {m?.kind === 'add' && (
         <SubjectModal
-          defaults={st.defaultWeights}
+          defaults={st.defaultGrading}
           onClose={close}
           onSave={(v) =>
             update((d) => {
               const s = newSubject(v.name, v.code, d.settings, v.units)
-              s.categories = v.categories
+              setGrading(s, v.grading)
               d.subjects.push(s)
               log(d, `Added subject ${s.name}`, 'subject')
             })
@@ -185,9 +228,15 @@ export default function Grades() {
       {m?.kind === 'details' && (
         <SubjectModal
           subject={m.s}
-          defaults={st.defaultWeights}
+          defaults={st.defaultGrading}
+          warning={warning}
           onClose={close}
-          onSave={(v) => mutS(m.s.id, (s) => Object.assign(s, v))}
+          onSave={({ grading, ...v }) =>
+            mutS(m.s.id, (s) => {
+              Object.assign(s, v)
+              setGrading(s, grading)
+            })
+          }
         />
       )}
       {m?.kind === 'delete' && (
@@ -200,6 +249,8 @@ export default function Grades() {
       {m?.kind === 'attend' && (
         <AttendanceModal
           subject={m.s}
+          category={m.c}
+          warning={warning}
           onClose={close}
           onSave={(a) => mutS(m.s.id, (s) => void (s.attendance = a))}
         />
@@ -208,10 +259,12 @@ export default function Grades() {
         <ScoreModal
           subject={m.s}
           category={m.c}
+          warning={warning}
           onClose={close}
           onSave={(sc) =>
             update((d) => {
-              const c = d.subjects.find((x) => x.id === m.s.id)?.categories.find((x) => x.id === m.c.id)
+              const parts = d.subjects.find((x) => x.id === m.s.id)?.parts ?? []
+              const c = parts.flatMap((p) => p.categories).find((x) => x.id === m.c.id)
               if (c) c.scores = sc
               log(d, `Updated ${m.c.name} scores for ${m.s.code || m.s.name}`, 'subject')
             })

@@ -1,107 +1,54 @@
 import { useState } from 'react'
-import { Btn, Dialog, Input, Label } from '../components/ui'
+import FormulaEditor from '../components/FormulaEditor'
+import { Btn, Dialog, Input, Label, NumberInput } from '../components/ui'
 import { today, uid } from '../lib/db'
-import { attendanceRate, categoryAvg, confirmDelete, formatDate, weightsTotal } from '../lib/game'
-import type { AttendanceStatus, Category, ScoreEntry, Subject } from '../lib/types'
+import { attendanceRate, categoryAvg, confirmDelete, DEFAULT_ATTENDANCE, formatDate } from '../lib/game'
+import { useUser } from '../lib/AppContext'
+import { subjectExists } from '../lib/semesters'
+import { freshGrading, gradingValid } from '../lib/subjects'
+import type { AttendanceStatus, Category, Grading, ScoreEntry, Subject } from '../lib/types'
 import { CalendarModal } from './TodoModals'
 
-type W = { id?: string; name: string; weight: number }
-
-export function WeightsEditor({ rows, onChange }: { rows: W[]; onChange: (r: W[]) => void }) {
-  const total = weightsTotal(rows)
-  const ok = total === 100
-  return (
-    <div>
-      <Label aside={<span className={ok ? 'text-success' : 'text-danger'}>Total {total}%{ok ? ' ✓' : ' · must equal 100%'}</span>}>
-        Requirement weights
-      </Label>
-      <div className="vstack gap-2">
-        {rows.map((r, i) => (
-          <div key={r.id ?? i} className="d-flex align-items-center gap-2">
-            <Input
-              aria-label="Requirement name"
-              value={r.name}
-              onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-            />
-            <div className="input-group flex-shrink-0" style={{ width: 112 }}>
-              <Input
-                aria-label={`${r.name} weight`}
-                type="number"
-                min={0}
-                max={100}
-                value={Number.isFinite(r.weight) ? r.weight : 0}
-                onChange={(e) =>
-                  onChange(
-                    rows.map((x, j) =>
-                      j === i ? { ...x, weight: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } : x,
-                    ),
-                  )
-                }
-              />
-              <span className="input-group-text">%</span>
-            </div>
-            <button
-              type="button"
-              aria-label={`Remove ${r.name}`}
-              disabled={rows.length <= 1}
-              onClick={() => onChange(rows.filter((_, j) => j !== i))}
-              className="btn-close"
-            />
-          </div>
-        ))}
-      </div>
-      <div className="d-flex flex-wrap gap-2 mt-2">
-        <Btn
-          v="chip"
-          size="sm"
-          onClick={() => onChange([...rows, { id: uid(), name: 'New requirement', weight: Math.max(0, 100 - total) }])}
-        >
-          + Add requirement
-        </Btn>
-        {!ok && rows.length > 0 && (
-          <Btn
-            v="ghost"
-            size="sm"
-            onClick={() => {
-              const base = rows.map((r) => (total > 0 ? Math.floor((r.weight / total) * 100) : Math.floor(100 / rows.length)))
-              base[0] += 100 - base.reduce((a, b) => a + b, 0)
-              onChange(rows.map((r, i) => ({ ...r, weight: base[i] })))
-            }}
-          >
-            Balance to 100%
-          </Btn>
-        )}
-      </div>
+export const Warning = ({ text }: { text?: string }) =>
+  text ? (
+    <div role="alert" className="alert alert-warning fw-semibold">
+      {text}
     </div>
-  )
+  ) : null
+
+interface SubjectForm {
+  name: string
+  code: string
+  units: number
+  grading: Grading
 }
 
 export function SubjectModal({
   subject,
   defaults,
+  warning,
   onSave,
   onClose,
 }: {
   subject?: Subject
-  defaults: { name: string; weight: number }[]
-  onSave: (s: { name: string; code: string; units: number; categories: Category[] }) => void
+  defaults: Grading
+  warning?: string
+  onSave: (v: SubjectForm) => void
   onClose: () => void
 }) {
   const [name, setName] = useState(subject?.name ?? '')
   const [code, setCode] = useState(subject?.code ?? '')
   const [units, setUnits] = useState(subject?.units ?? 3)
-  const [rows, setRows] = useState<W[]>(
-    subject ? subject.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight })) : defaults.map((d) => ({ id: uid(), ...d })),
-  )
-  const valid = name.trim().length > 0 && weightsTotal(rows) === 100 && rows.every((r) => r.name.trim())
+  const [grading, setGrading] = useState<Grading>(() => subject ?? freshGrading(defaults))
+  const { data } = useUser()
+  const taken = name.trim().length > 0 && subjectExists(data.subjects, { id: subject?.id, name, code })
+  const valid = name.trim().length > 0 && !taken && gradingValid(grading)
 
   return (
     <Dialog
-      eyebrow={subject ? 'EDIT SUBJECT' : 'ADD SUBJECT'}
-      title="Subject details"
+      title={subject ? 'Edit subject' : 'Add subject'}
       onClose={onClose}
       width={580}
-      description="Configure your course name, code, units, and weighted grading breakdown."
       footer={
         <>
           <Btn v="ghost" onClick={onClose}>
@@ -110,18 +57,7 @@ export function SubjectModal({
           <Btn
             disabled={!valid}
             onClick={() => {
-              const prev = subject?.categories ?? []
-              onSave({
-                name: name.trim(),
-                code: code.trim().toUpperCase(),
-                units,
-                categories: rows.map((r) => ({
-                  id: r.id ?? uid(),
-                  name: r.name.trim(),
-                  weight: r.weight,
-                  scores: prev.find((p) => p.id === r.id)?.scores ?? [],
-                })),
-              })
+              onSave({ name: name.trim(), code: code.trim().toUpperCase(), units, grading })
               onClose()
             }}
           >
@@ -130,60 +66,42 @@ export function SubjectModal({
         </>
       }
     >
+      <Warning text={warning} />
       <div>
-        <Label>Subject name</Label>
-        <Input autoFocus placeholder="e.g. Object Oriented Programming" value={name} onChange={(e) => setName(e.target.value)} />
+        <label htmlFor="subject-name" className="form-label">
+          Subject name
+        </label>
+        <Input
+          id="subject-name"
+          autoFocus
+          placeholder="e.g. Object Oriented Programming"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
       </div>
       <div className="row g-3">
         <div className="col-8">
-          <Label>Course code</Label>
-          <Input placeholder="e.g. COMP 005" value={code} onChange={(e) => setCode(e.target.value)} />
+          <label htmlFor="subject-code" className="form-label">
+            Course code
+          </label>
+          <Input id="subject-code" placeholder="e.g. COMP 005" value={code} onChange={(e) => setCode(e.target.value)} />
         </div>
         <div className="col-4">
-          <Label>Units</Label>
-          <Input type="number" min={0} max={10} value={units} onChange={(e) => setUnits(Number(e.target.value) || 0)} />
+          <label htmlFor="subject-units" className="form-label">
+            Units
+          </label>
+          <NumberInput id="subject-units" min={0} max={10} value={units} onChange={(v) => setUnits(Math.max(0, v ?? 0))} />
         </div>
       </div>
-      <WeightsEditor rows={rows} onChange={setRows} />
-    </Dialog>
-  )
-}
-
-export function RequirementsModal({ subject, onSave, onClose }: { subject: Subject; onSave: (c: Category[]) => void; onClose: () => void }) {
-  const [rows, setRows] = useState<W[]>(subject.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight })))
-  const valid = weightsTotal(rows) === 100 && rows.every((r) => r.name.trim())
-  return (
-    <Dialog
-      eyebrow={subject.code || 'GRADES'}
-      title="Edit subject requirements"
-      onClose={onClose}
-      width={540}
-      description={`Adjust the category weights for ${subject.name}. Total must equal 100%.`}
-      footer={
-        <>
-          <Btn v="ghost" onClick={onClose}>
-            Cancel
-          </Btn>
-          <Btn
-            disabled={!valid}
-            onClick={() => {
-              onSave(
-                rows.map((r) => ({
-                  id: r.id ?? uid(),
-                  name: r.name.trim(),
-                  weight: r.weight,
-                  scores: subject.categories.find((c) => c.id === r.id)?.scores ?? [],
-                })),
-              )
-              onClose()
-            }}
-          >
-            Save requirements
-          </Btn>
-        </>
-      }
-    >
-      <WeightsEditor rows={rows} onChange={setRows} />
+      {taken && (
+        <p role="status" className="fw-semibold text-danger">
+          This semester already has a subject with this name and code.
+        </p>
+      )}
+      <div>
+        <Label>Grading formula</Label>
+        <FormulaEditor value={grading} onChange={setGrading} />
+      </div>
     </Dialog>
   )
 }
@@ -219,28 +137,36 @@ export function DeleteSubjectModal({ subject, onConfirm, onClose }: { subject: S
 export function ScoreModal({
   subject,
   category,
+  warning,
   onSave,
   onClose,
 }: {
   subject: Subject
   category: Category
+  warning?: string
   onSave: (scores: ScoreEntry[]) => void
   onClose: () => void
 }) {
-  const [rows, setRows] = useState<ScoreEntry[]>(
-    category.scores.length ? category.scores : [{ id: uid(), label: `${category.name.replace(/s$/, '')} 1`, score: 0, total: 100 }],
-  )
-  const valid = rows.every((r) => r.label.trim() && r.total > 0 && r.score >= 0 && r.score <= r.total)
+  const blank = (n: number, total: number): ScoreEntry => ({
+    id: uid(),
+    label: `${category.name.replace(/s$/, '')} ${n}`,
+    score: null,
+    total,
+  })
+  const [rows, setRows] = useState<ScoreEntry[]>(() => (category.scores.length ? category.scores : [blank(1, 100)]))
+  const fits = (r: ScoreEntry) => r.score == null || (r.score >= 0 && r.score <= r.total)
+  const valid = rows.every((r) => r.label.trim() && r.total > 0 && fits(r))
   const avg = categoryAvg({ ...category, scores: rows })
+  const part = subject.parts.length > 1 && subject.parts.find((p) => p.categories.some((c) => c.id === category.id))
   const set = (i: number, patch: Partial<ScoreEntry>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
 
   return (
     <Dialog
-      eyebrow={`${subject.code || subject.name} · ${category.weight}%`}
+      eyebrow={`${subject.code || subject.name} · ${category.weight}%${part ? ` of ${part.name}` : ''}`}
       title={`Edit ${category.name} scores`}
       onClose={onClose}
       width={580}
-      description="Record each score out of its total. Category and overall grades update automatically."
+      description="Leave a score blank until it’s graded. Each one counts as score ÷ total × 50 + 50, so 40/50 is 90%."
       footer={
         <>
           <Btn v="ghost" onClick={onClose}>
@@ -258,6 +184,7 @@ export function ScoreModal({
         </>
       }
     >
+      <Warning text={warning} />
       <div className="modal-scroll">
         <div className="score-row eyebrow mb-2">
           <span>Item</span>
@@ -270,22 +197,16 @@ export function ScoreModal({
           {rows.map((r, i) => (
             <div key={r.id} className="score-row">
               <Input aria-label="Item name" value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
-              <Input
+              <NumberInput
                 aria-label="Score"
-                type="number"
                 min={0}
+                placeholder="—"
                 value={r.score}
-                onChange={(e) => set(i, { score: Number(e.target.value) || 0 })}
-                className={r.score > r.total ? 'border-danger' : ''}
+                onChange={(score) => set(i, { score })}
+                className={fits(r) ? '' : 'border-danger'}
               />
               <span className="text-center text-body-tertiary">/</span>
-              <Input
-                aria-label="Total"
-                type="number"
-                min={1}
-                value={r.total}
-                onChange={(e) => set(i, { total: Number(e.target.value) || 0 })}
-              />
+              <NumberInput aria-label="Total" min={1} value={r.total} onChange={(v) => set(i, { total: v ?? 0 })} />
               <button
                 type="button"
                 aria-label={`Remove ${r.label}`}
@@ -300,16 +221,11 @@ export function ScoreModal({
         <Btn
           v="chip"
           size="sm"
-          onClick={() =>
-            setRows([
-              ...rows,
-              { id: uid(), label: `${category.name.replace(/s$/, '')} ${rows.length + 1}`, score: 0, total: rows[rows.length - 1]?.total ?? 100 },
-            ])
-          }
+          onClick={() => setRows([...rows, blank(rows.length + 1, rows[rows.length - 1]?.total ?? 100)])}
         >
           + Add score
         </Btn>
-        <p className="fw-semibold">Average: {avg == null ? '—' : `${avg.toFixed(1)}%`}</p>
+        <p className="fw-semibold">Average: {avg == null ? '—' : `${avg.toFixed(2)}%`}</p>
       </div>
     </Dialog>
   )
@@ -323,10 +239,14 @@ const STATUS: { v: AttendanceStatus; label: string; color: string }[] = [
 
 export function AttendanceModal({
   subject,
+  category,
+  warning,
   onSave,
   onClose,
 }: {
   subject: Subject
+  category?: Category
+  warning?: string
   onSave: (a: Subject['attendance']) => void
   onClose: () => void
 }) {
@@ -334,7 +254,8 @@ export function AttendanceModal({
   const [date, setDate] = useState(today())
   const [status, setStatus] = useState<AttendanceStatus>('present')
   const [cal, setCal] = useState(false)
-  const rate = attendanceRate({ ...subject, attendance: rows })
+  const rate = attendanceRate({ ...subject, attendance: rows }, category)
+  const worth = category?.attendanceWeights ?? DEFAULT_ATTENDANCE
   const sorted = [...rows].sort((a, b) => b.date.localeCompare(a.date))
   const add = () => setRows([...rows.filter((r) => r.date !== date), { date, status }])
 
@@ -345,7 +266,7 @@ export function AttendanceModal({
         title="Edit attendance"
         onClose={onClose}
         width={540}
-        description="Log each class meeting. Late counts as half attendance."
+        description={`Log each class meeting. Present counts as ${worth.present}%, late ${worth.late}%, and absent ${worth.absent}%.`}
         footer={
           <>
             <p className="fw-semibold">Attendance rate: {rate == null ? '—' : `${rate.toFixed(0)}%`}</p>
@@ -365,6 +286,7 @@ export function AttendanceModal({
           </>
         }
       >
+        <Warning text={warning} />
         <div>
           <Label aside={formatDate(date)}>Class date</Label>
           <div className="d-flex flex-wrap align-items-center gap-2">

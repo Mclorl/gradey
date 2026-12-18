@@ -6,6 +6,19 @@
   min-height: 100vh;
   min-height: 100dvh;
 }
+.archive-bar {
+  align-items: center;
+  background: var(--gradey-ink);
+  color: #fff4d6;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: 0.25rem 1rem;
+  justify-content: center;
+  padding: 0.4rem 1rem;
+}
+.archive-bar > .btn-link { color: #ffb545; font-size: inherit; }
 .app-shell-journey {
   background: var(--bs-body-bg);
   display: flex;

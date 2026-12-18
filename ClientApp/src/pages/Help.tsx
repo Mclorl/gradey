@@ -11,7 +11,7 @@ const FAQ = [
   },
   {
     q: 'How are my grades calculated mid-semester?',
-    a: 'Gradey uses a normalized running weighted average so categories without recorded scores yet do not pull your standing down.',
+    a: 'Every score counts from a base of 50 (score ÷ total × 50 + 50), so 40/50 is 90%. Scores in a requirement count equally, and requirements add up by weight inside each part of your formula: Minor is 70% class standing and 30% exam, Major is 60/40, and Custom is up to you. Anything not graded yet is skipped, so it does not pull your standing down.',
   },
   {
     q: 'Why did I earn 0 XP after checking off to-do items?',
@@ -23,7 +23,7 @@ const FAQ = [
   },
   {
     q: 'How does Smart Suggestion calculate required scores?',
-    a: 'It compares your weighted running average against your target goal in Academic Preferences, then computes the exact average needed on ungraded categories.',
+    a: 'It works backward through your formula from the target goal in Academic Preferences to the score you need on each ungraded item. When only one item is left, Grades also shows what you need to pass.',
   },
   {
     q: 'How do friend requests work?',

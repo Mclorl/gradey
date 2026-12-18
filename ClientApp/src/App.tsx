@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import CloudCurtain, { CLOUD_MS } from './components/CloudCurtain'
 import LoadingScreen from './components/LoadingScreen'
 import LogoutModal from './components/LogoutModal'
@@ -53,7 +53,7 @@ function StandaloneLoading({ bootstrap }: { bootstrap: MvcBootstrap }) {
 }
 
 function Shell() {
-  const { account, data, page, go, signOut, toastMsg, loading, sessionExpired, reauthenticate } = useApp()
+  const { account, data, archive, selectSemester, page, go, signOut, toastMsg, loading, sessionExpired, reauthenticate } = useApp()
   const pomo = usePomodoro()
   const [curtain, setCurtain] = useState(false)
   const [logout, setLogout] = useState(false)
@@ -135,7 +135,18 @@ function Shell() {
     body = (
       <div className={`app-shell ${page === 'journey' ? 'app-shell-journey' : ''}`}>
         <Nav onNavigate={navigate} onLogout={() => setLogout(true)} />
-        {page === 'journey' ? <Journey withClouds={withClouds} /> : (pages[page as keyof typeof pages] ?? pages.home)}
+        {archive && (
+          <div className="archive-bar">
+            <span>Archived: {archive.label}</span>
+            <button type="button" className="btn btn-link p-0" onClick={() => selectSemester(null)}>
+              Back to current semester
+            </button>
+          </div>
+        )}
+        {/* Each semester gets fresh pages, so a filter or an open level never carries over to another one. */}
+        <Fragment key={archive?.id ?? 'current'}>
+          {page === 'journey' ? <Journey withClouds={withClouds} /> : (pages[page as keyof typeof pages] ?? pages.home)}
+        </Fragment>
       </div>
     )
   }

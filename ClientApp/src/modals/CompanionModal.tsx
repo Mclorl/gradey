@@ -3,9 +3,7 @@ import { Btn, Dialog, Input, Label, Select } from '../components/ui'
 import { grantExp, log, useUser } from '../lib/AppContext'
 import { formatSize, toFileMetas } from '../lib/files'
 import { DEFAULT_LEVELS, generateTrack, MAX_LEVELS } from '../lib/game'
-import { newSubject } from '../lib/subjects'
 
-const NEW = '__new__'
 const MIN_LEVELS = 2
 const PRESETS = [5, 7, 9, MAX_LEVELS]
 
@@ -30,9 +28,8 @@ export default function CompanionModal({
   onCreated?: (trackId: string) => void
   presetSubjectId?: string
 }) {
-  const { data, update, toast } = useUser()
-  const [subjectId, setSubjectId] = useState(presetSubjectId ?? data.subjects[0]?.id ?? NEW)
-  const [newName, setNewName] = useState('')
+  const { data, allData, archive, update, toast, go } = useUser()
+  const [subjectId, setSubjectId] = useState(presetSubjectId ?? data.subjects[0]?.id ?? '')
   const [topic, setTopic] = useState('')
   const [count, setCount] = useState(DEFAULT_LEVELS)
   const [custom, setCustom] = useState(false)
@@ -42,16 +39,20 @@ export default function CompanionModal({
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
-  const selectedSubject = data.subjects.find((s) => s.id === subjectId)
-  const resolvedSubjectName = subjectId === NEW ? newName.trim() : selectedSubject?.name ?? ''
-  const subjectReady = resolvedSubjectName.length > 0 && topic.trim().length > 0
+  const subject = data.subjects.find((s) => s.id === subjectId)
+  const subjectReady = !!subject && topic.trim().length > 0
   const materialsReady = files.length > 0
   const customN = Number(customText)
   const levels =
     custom && !(customText.trim() && Number.isInteger(customN) && customN >= MIN_LEVELS && customN <= MAX_LEVELS)
       ? DEFAULT_LEVELS
       : count
-  const existing = data.tracks.find((t) => t.subjectId === subjectId)
+
+  const openAddSubject = () => {
+    sessionStorage.setItem('gradey:open-add-subject', '1')
+    onClose()
+    go('manage')
+  }
 
   const add = (l: FileList | null) => {
     const picked = Array.from(l ?? [])
@@ -61,30 +62,18 @@ export default function CompanionModal({
   }
 
   const create = async () => {
+    if (!subject) return
     setBusy(true)
     const metas = await toFileMetas(files)
     let createdId = ''
     update((d) => {
-      let subject = d.subjects.find((s) => s.id === subjectId)
-      if (!subject) {
-        subject = newSubject(newName, '', d.settings)
-        d.subjects.push(subject)
-        log(d, `Added subject ${subject.name}`, 'subject')
-      }
-      const track = generateTrack(
-        subject,
-        topic,
-        files,
-        levels,
-        d.tracks.filter((t) => t.subjectId !== subject!.id).map((t) => t.mapIndex),
-      )
+      const track = generateTrack(subject, topic, files, levels, d.tracks.map((t) => t.mapIndex))
       track.materials = metas
-      d.tracks = d.tracks.filter((t) => t.subjectId !== subject!.id)
       d.tracks.push(track)
       d.activeTrackId = track.id
       createdId = track.id
       log(d, `Created a Gradey Journey for ${subject.name}: ${track.topic}`, 'journey')
-      if (d.tracks.length === 1) grantExp(d, 1, 'First journey created')
+      if (allData.tracks.length === 0) grantExp(d, 1, 'First journey created')
     })
     setBusy(false)
     toast('Your new Gradey Journey is ready!')
@@ -101,13 +90,13 @@ export default function CompanionModal({
       description="Choose a subject and topic, then optionally attach reference notes or slides to build your step-by-step study track."
       footer={
         <>
-          <p className="small text-body-secondary">{existing ? 'This replaces the active journey for this subject.' : 'One active journey per subject.'}</p>
+          <p className="small text-body-secondary">A subject can have multiple tracks.</p>
           <div className="d-flex gap-2">
             <Btn v="ghost" onClick={onClose}>
               Cancel
             </Btn>
             <Btn disabled={!subjectReady || busy} onClick={create}>
-              {busy ? 'Building…' : existing ? 'Replace My Track' : 'Create My Track'}
+              {busy ? 'Building…' : 'Create My Track'}
             </Btn>
           </div>
         </>
@@ -120,28 +109,35 @@ export default function CompanionModal({
 
       <div>
         <Label>Subject</Label>
-        <Select
-          ariaLabel="Subject"
-          value={subjectId}
-          onChange={(v) => setSubjectId(v)}
-          options={[
-            ...data.subjects.map((s) => ({ value: s.id, label: s.code ? `${s.code} · ${s.name}` : s.name })),
-            { value: NEW, label: '+ New subject…' },
-          ]}
-        />
-        {subjectId === NEW && (
-          <Input
-            autoFocus
-            className="mt-2"
-            placeholder="Subject name, e.g. Linear Algebra"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-          />
+        {data.subjects.length === 0 ? (
+          <div className="rounded-2 border bg-body-tertiary p-3">
+            <p className="fw-semibold">No subjects yet</p>
+            <p className="small text-body-secondary">Add a subject with its name, code, units, and grading formula before creating a track.</p>
+            {!archive && (
+              <Btn size="sm" className="mt-2" onClick={openAddSubject}>
+                + Add subject
+              </Btn>
+            )}
+          </div>
+        ) : (
+          <div className="d-flex align-items-center gap-2">
+            <Select
+              ariaLabel="Subject"
+              value={subjectId}
+              onChange={setSubjectId}
+              options={data.subjects.map((s) => ({ value: s.id, label: s.code ? `${s.code} · ${s.name}` : s.name }))}
+            />
+            {!archive && (
+              <Btn v="ghost" onClick={openAddSubject}>
+                + Add subject
+              </Btn>
+            )}
+          </div>
         )}
       </div>
 
       <div>
-        <Label>Topic</Label>
+        <Label>Topic / Track title</Label>
         <Input
           placeholder="e.g. Eigenvalues and eigenvectors, or C# Loops"
           value={topic}

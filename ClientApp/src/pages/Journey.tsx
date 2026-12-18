@@ -2,19 +2,107 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import JourneyMap, { mapVariant, type FocusRequest } from '../components/JourneyMap'
 import Leaderboard, { type Row } from '../components/Leaderboard'
 import UploadPage, { type SubmissionPayload } from '../components/UploadPage'
-import { Btn, Input, Select } from '../components/ui'
+import { Btn, Input, Label } from '../components/ui'
 import { STAGE_NAMES, type LevelStatus, type Stage } from '../data/levels'
 import { grantExp, log, useUser } from '../lib/AppContext'
 import { listAccounts, loadData, uid } from '../lib/db'
 import { deleteFileBlob, formatSize, openFile, toFileMetas } from '../lib/files'
-import { achievements, confirmDelete, FINAL_EXP, LEVEL_EXP, MAX_LEVELS, stats, trackToLevels } from '../lib/game'
-import type { FileMeta, Track } from '../lib/types'
+import {
+  achievements,
+  confirmDelete,
+  DAILY_JOURNEY_TASK_LIMIT,
+  FINAL_EXP,
+  journeyTasksDoneToday,
+  LEVEL_EXP,
+  MAX_LEVELS,
+  stats,
+  trackToLevels,
+} from '../lib/game'
+import type { FileMeta, Subject, Track } from '../lib/types'
 import CompanionModal from '../modals/CompanionModal'
 
 type WithClouds = (mid: () => void, after?: () => void) => void
 
+const trackName = (t: Track) => t.topic || t.title || 'Untitled track'
+
+/** Track menu, grouped by subject because a subject can have several tracks. */
+function TrackPicker({
+  tracks,
+  subjects,
+  current,
+  onChange,
+}: {
+  tracks: Track[]
+  subjects: Subject[]
+  current: Track
+  onChange: (id: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const groups = new Map<string, Track[]>()
+  for (const t of tracks) {
+    const s = subjects.find((x) => x.id === t.subjectId)
+    const label = s ? (s.code ? `${s.code} · ${s.name}` : s.name) : 'Other'
+    groups.set(label, [...(groups.get(label) ?? []), t])
+  }
+
+  return (
+    <div ref={ref} className="dropdown">
+      <button
+        type="button"
+        aria-label={`Switch track, now on ${trackName(current)}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="btn btn-light btn-sm journey-track-select d-flex align-items-center justify-content-between gap-2"
+      >
+        <span className="text-truncate">{trackName(current)}</span>
+        <img alt="" width={12} height={8} className="chevron" src="/assets/46f47ef108d84a4f.svg" />
+      </button>
+      {open && (
+        <div role="listbox" aria-label="Tracks" className="dropdown-menu show journey-track-menu anim-card-pop" data-bs-popper="static">
+          {[...groups].map(([label, list]) => (
+            <div key={label} role="group" aria-label={label}>
+              <p className="dropdown-header eyebrow text-truncate">{label}</p>
+              {list.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="option"
+                  aria-selected={t.id === current.id}
+                  onClick={() => {
+                    setOpen(false)
+                    onChange(t.id)
+                  }}
+                  className={`dropdown-item d-flex align-items-center justify-content-between gap-2 ${t.id === current.id ? 'active' : ''}`}
+                >
+                  <span className="text-truncate">{trackName(t)}</span>
+                  {t.id === current.id && <span className="fw-bold text-success">✓</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Journey({ withClouds }: { withClouds: WithClouds }) {
-  const { data, update, account, toast } = useUser()
+  const { data, allData, update, account, toast } = useUser()
   const track = data.tracks.find((t) => t.id === data.activeTrackId) ?? data.tracks[0] ?? null
   const subject = track ? data.subjects.find((s) => s.id === track.subjectId) ?? null : null
   const levels = useMemo(() => (track ? trackToLevels(track) : []), [track])
@@ -100,8 +188,14 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
     focusOn(target.id, true)
   }
 
+  const limitReached = () => {
+    if (journeyTasksDoneToday(allData) < DAILY_JOURNEY_TASK_LIMIT) return false
+    toast(`Daily limit reached: you can complete up to ${DAILY_JOURNEY_TASK_LIMIT} journey levels per day. Quests and the timer don’t count.`)
+    return true
+  }
+
   const start = (id: number) => {
-    if (statusOf(id) !== 'available') return
+    if (statusOf(id) !== 'available' || limitReached()) return
     withClouds(() => {
       setActiveId(id)
       setView('upload')
@@ -116,7 +210,7 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
     })
 
   const submit = async (id: number, payload: SubmissionPayload) => {
-    if (!track || submittingRef.current) return
+    if (!track || submittingRef.current || limitReached()) return
     submittingRef.current = true
     try {
       const metas = await toFileMetas(payload.files)
@@ -196,16 +290,7 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
 
       {/* Journey toolbar */}
       <div className="journey-toolbar d-flex flex-wrap align-items-center gap-2 p-2">
-        <Select
-          ariaLabel="Switch track"
-          value={track.id}
-          onChange={switchTrack}
-          className="form-select-sm journey-track-select"
-          options={data.tracks.map((t) => {
-            const s = data.subjects.find((x) => x.id === t.subjectId)
-            return { value: t.id, label: s ? (s.code ? `${s.code} · ${s.name}` : s.name) : t.title }
-          })}
-        />
+        <TrackPicker tracks={data.tracks} subjects={data.subjects} current={track} onChange={switchTrack} />
         <span className="d-none d-md-inline px-1 small fw-semibold text-primary-emphasis">{mapVariant(track.mapIndex).name}</span>
         <Btn v={panel === 'levels' ? 'chipOn' : 'chip'} size="sm" onClick={() => setPanel(panel === 'levels' ? null : 'levels')}>
           Levels
@@ -221,7 +306,7 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
         </Btn>
       </div>
 
-      {panel && <JourneyPanel tab={panel} track={track} onClose={() => setPanel(null)} />}
+      {panel && <JourneyPanel key={track.id} tab={panel} track={track} onClose={() => setPanel(null)} />}
 
       {view === 'upload' && active && (
         <UploadPage
@@ -269,16 +354,22 @@ function FileRow({ f, onRemove }: { f: FileMeta; onRemove?: () => void }) {
 }
 
 function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badges'; track: Track; onClose: () => void }) {
-  const { data, update, toast } = useUser()
+  const { allData, update, toast } = useUser()
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState({ title: '', task: '' })
   const [uploading, setUploading] = useState(0)
+  const [topic, setTopic] = useState(track.topic)
 
   const mut = (fn: (t: Track) => void) =>
     update((d) => {
       const found = d.tracks.find((t) => t.id === track.id)
       if (found) fn(found)
     })
+  const saveTopic = () => {
+    const next = topic.trim()
+    setTopic(next || track.topic)
+    if (next && next !== track.topic) mut((t) => Object.assign(t, { topic: next, title: next }))
+  }
   const addFiles = async (picked: File[]) => {
     if (!picked.length) return
     setUploading(picked.length)
@@ -295,7 +386,7 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
 
   const stages: Stage[] = ['forest', 'ocean', 'desert', 'castle']
   const lv = trackToLevels(track)
-  const earned = achievements(data).filter((a) => a.earned)
+  const earned = achievements(allData).filter((a) => a.earned)
 
   return (
     <aside className="journey-panel d-flex flex-column anim-page-in">
@@ -307,6 +398,16 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
       </div>
 
       <div className="gradey-scroll flex-grow-1 overflow-auto p-3">
+        <div className="mb-3">
+          <Label>Track topic</Label>
+          <Input
+            aria-label="Track topic"
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            onBlur={saveTopic}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          />
+        </div>
         {tab === 'levels' && (
           <ol className="list-unstyled vstack gap-2">
             {track.levels.map((l, i) => {
