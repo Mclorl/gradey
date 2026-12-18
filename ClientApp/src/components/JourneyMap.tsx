@@ -7,9 +7,9 @@ const MIN_SCALE = 0.62
 
 export const MAP_VARIANTS: { name: string; src?: string; theme: AmbientTheme }[] = [
   { name: 'Meadow Kingdom', theme: 'meadow' },
-  { name: 'Frost Kingdom', src: '/assets/db12b0d9b87614b5.png', theme: 'frost' },
-  { name: 'Ember Realm', src: '/assets/5931d065a30ed555.png', theme: 'ember' },
-  { name: 'Starfall Isle', src: '/assets/a8f7c18170e2140b.png', theme: 'cosmic' },
+  { name: 'Frost Kingdom', src: '/assets/db12b0d9b87614b5-hq.webp', theme: 'frost' },
+  { name: 'Ember Realm', src: '/assets/5931d065a30ed555-hq.webp', theme: 'ember' },
+  { name: 'Starfall Isle', src: '/assets/a8f7c18170e2140b-hq.webp', theme: 'cosmic' },
 ]
 
 export const mapVariant = (i: number) =>

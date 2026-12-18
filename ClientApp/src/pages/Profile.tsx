@@ -12,9 +12,9 @@ const BIO_MAX = 300
 
 const COVER_STYLES: Record<CoverTheme, { label: string; img?: string }> = {
   meadow: { label: 'Castle Meadow' },
-  frost: { label: 'Frost Kingdom', img: '/assets/db12b0d9b87614b5.png' },
-  ember: { label: 'Ember Realm', img: '/assets/5931d065a30ed555.png' },
-  starfall: { label: 'Starfall Isle', img: '/assets/a8f7c18170e2140b.png' },
+  frost: { label: 'Frost Kingdom', img: '/assets/db12b0d9b87614b5-hq.webp' },
+  ember: { label: 'Ember Realm', img: '/assets/5931d065a30ed555-hq.webp' },
+  starfall: { label: 'Starfall Isle', img: '/assets/a8f7c18170e2140b-hq.webp' },
 }
 const COVER_ORDER: CoverTheme[] = ['meadow', 'frost', 'ember', 'starfall']
 
