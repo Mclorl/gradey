@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { STAGE_LABELS, WORLD_H, WORLD_W, type Level, type LevelStatus, type Stage } from '../data/levels'
+import { LEVELS, STAGE_LABELS, WORLD_H, WORLD_W, type Level, type LevelStatus, type Stage } from '../data/levels'
 import { AmbientOver, AmbientUnder, type AmbientTheme } from './Ambient'
 import TaskCard from './TaskCard'
 
@@ -7,13 +7,17 @@ const MIN_SCALE = 0.62
 
 export const MAP_VARIANTS: { name: string; src?: string; theme: AmbientTheme }[] = [
   { name: 'Meadow Kingdom', theme: 'meadow' },
-  { name: 'Frost Kingdom', src: '/assets/db12b0d9b87614b5-hq.webp', theme: 'frost' },
-  { name: 'Ember Realm', src: '/assets/5931d065a30ed555-hq.webp', theme: 'ember' },
-  { name: 'Starfall Isle', src: '/assets/a8f7c18170e2140b-hq.webp', theme: 'cosmic' },
+  { name: 'Frost Kingdom', src: '/assets/db12b0d9b87614b5-pixel.png', theme: 'frost' },
+  { name: 'Ember Realm', src: '/assets/5931d065a30ed555-pixel.png', theme: 'ember' },
+  { name: 'Starfall Isle', src: '/assets/a8f7c18170e2140b-pixel.png', theme: 'cosmic' },
 ]
 
 export const mapVariant = (i: number) =>
   MAP_VARIANTS[((i % MAP_VARIANTS.length) + MAP_VARIANTS.length) % MAP_VARIANTS.length]
+
+/** The orange plank on the Meadow map joins the 7th and 8th level spots, so it needs a level on both. */
+const hasPlank = (levels: Level[]) =>
+  [LEVELS[6], LEVELS[7]].every((spot) => levels.some((l) => l.x === spot.x && l.y === spot.y))
 
 export interface FocusRequest {
   id: number | null
@@ -144,7 +148,7 @@ export default function JourneyMap(props: Props) {
             <div className="map-layer">
               {variant.src ? (
                 <>
-                  <img alt="" draggable={false} decoding="async" className="map-image object-fit-cover" src={variant.src} />
+                  <img alt="" draggable={false} decoding="async" className="map-image pixelated" src={variant.src} />
                   {ambient && <AmbientUnder theme={variant.theme} />}
                 </>
               ) : (
@@ -152,7 +156,7 @@ export default function JourneyMap(props: Props) {
                   <img alt="" draggable={false} className="map-image pixelated" src="/assets/84d8a.png" />
                   {ambient && <AmbientUnder />}
                   <img alt="" draggable={false} className="map-image pixelated object-fit-cover" src="/assets/2e93e.png" />
-                  <img alt="" className="map-bridge" src="/assets/66ec1.svg" />
+                  {hasPlank(levels) && <img alt="" className="map-bridge" src="/assets/66ec1.svg" />}
                 </>
               )}
               {ambient && <AmbientOver theme={variant.theme} />}

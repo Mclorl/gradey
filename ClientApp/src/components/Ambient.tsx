@@ -30,8 +30,6 @@ interface ThemeSpec {
   sparkle: string
   leaves: string[]
   fly: [string, string]
-  /** outline, base, light, shade base, shade light, trunk, trunk light */
-  tree: [string, string, string, string, string, string, string]
   tumble: boolean
   fish: boolean
   ring: string
@@ -44,25 +42,25 @@ const THEMES: Record<AmbientTheme, ThemeSpec> = {
   meadow: {
     window: 'rgba(255,246,214,0.55)', throne: 'rgba(255,205,82,0.45)', mote: '#ffe9b0', streak: '#fff1d2', shimmer: 'rgba(255,255,255,0.09)',
     wave: ['#e8f6ff', '#ffffff'], sparkle: '#ffffff', leaves: ['#8cc75a', '#e0b84a', '#5fae4f', '#c98a3a'], fly: ['#fff6a8', 'rgba(255,240,140,0.7)'],
-    tree: ['#173823', '#2f6e3b', '#46934d', '#2a6136', '#3b8143', '#5a3a22', '#7a5130'], tumble: true, fish: true, ring: '#ffffff',
+    tumble: true, fish: true, ring: '#ffffff',
     birds: ['#ffffff', '#1f2b33'], cloud: ['#ffffff', '#dbe4ef'], cloudOpacity: 0.9, extra: null,
   },
   frost: {
     window: 'rgba(220,240,255,0.6)', throne: 'rgba(150,215,255,0.5)', mote: '#e6f6ff', streak: '#ffffff', shimmer: 'rgba(255,255,255,0.14)',
     wave: ['#d6f1ff', '#ffffff'], sparkle: '#ffffff', leaves: ['#ffffff', '#e3f4ff'], fly: ['#e9fbff', 'rgba(170,225,255,0.75)'],
-    tree: ['#16323a', '#2d5a5e', '#e9f6fb', '#28504f', '#d3ebf3', '#4a3a30', '#6a5242'], tumble: false, fish: true, ring: '#ffffff',
+    tumble: false, fish: true, ring: '#ffffff',
     birds: ['#ffffff', '#2b3d4f'], cloud: ['#ffffff', '#d6e6f2'], cloudOpacity: 0.85, extra: 'snow',
   },
   ember: {
     window: 'rgba(255,150,70,0.6)', throne: 'rgba(255,90,40,0.55)', mote: '#ffb347', streak: '#ffcf8a', shimmer: 'rgba(255,220,120,0.16)',
     wave: ['#ffcf6a', '#fff0a8'], sparkle: '#ffe08a', leaves: ['#ff7a2f', '#ffb347', '#5a4038'], fly: ['#ffcf6a', 'rgba(255,120,40,0.8)'],
-    tree: ['#1a0f10', '#4a1d1a', '#8a2f22', '#3a1715', '#6e2a1e', '#2a1a14', '#3d261c'], tumble: false, fish: false, ring: '#ffd27a',
+    tumble: false, fish: false, ring: '#ffd27a',
     birds: ['#2a1a1a', '#3b2020'], cloud: ['#5c4a48', '#3e302f'], cloudOpacity: 0.55, extra: 'embers',
   },
   cosmic: {
     window: 'rgba(200,170,255,0.6)', throne: 'rgba(170,120,255,0.55)', mote: '#d9c7ff', streak: '#f3e6ff', shimmer: 'rgba(220,200,255,0.14)',
     wave: ['#cdb8ff', '#ffffff'], sparkle: '#ffffff', leaves: ['#7fe0d0', '#f39ad8', '#b49bff'], fly: ['#9ff5e6', 'rgba(120,240,220,0.75)'],
-    tree: ['#0f1f2c', '#1f5a63', '#3fa39a', '#1a4c58', '#33877f', '#3a2a44', '#523a5e'], tumble: false, fish: true, ring: '#e8deff',
+    tumble: false, fish: true, ring: '#e8deff',
     birds: ['#e8e0ff', '#2a2350'], cloud: ['#efe6ff', '#c9b8ef'], cloudOpacity: 0.75, extra: 'stars',
   },
 }
@@ -70,29 +68,6 @@ const THEMES: Record<AmbientTheme, ThemeSpec> = {
 /* ------------------------------------------------------------------ */
 /* Pixel sprites                                                       */
 /* ------------------------------------------------------------------ */
-
-const TREE_ROWS = [2, 4, 6, 4, 6, 8, 10, 6, 8, 10, 12, 14, 8, 10, 12, 14, 16]
-
-function PixelTree({ shade = 0, c }: { shade?: number; c: ThemeSpec['tree'] }) {
-  const base = shade ? c[3] : c[1]
-  const light = shade ? c[4] : c[2]
-  return (
-    <svg width={16 * U} height={21 * U} viewBox="0 0 16 21" shapeRendering="crispEdges" className="d-block">
-      <rect x={7} y={17} width={2} height={4} fill={c[5]} />
-      <rect x={7} y={17} width={1} height={4} fill={c[6]} />
-      {TREE_ROWS.map((w, y) => {
-        const x = (16 - w) / 2
-        return (
-          <g key={y}>
-            <rect x={x} y={y} width={w} height={1} fill={c[0]} />
-            {w > 2 && <rect x={x + 1} y={y} width={w - 2} height={1} fill={base} />}
-            {w > 4 && <rect x={x + 1} y={y} width={Math.max(1, Math.floor(w / 3))} height={1} fill={light} />}
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
 
 const WEED = [
   '....####....',
@@ -291,14 +266,8 @@ export function AmbientUnder({ theme = 'meadow' }: { theme?: AmbientTheme }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Layer above the pathway: trees, tumbleweeds, fish, birds, clouds    */
+/* Layer above the pathway: tumbleweeds, fish, birds, clouds           */
 /* ------------------------------------------------------------------ */
-
-const TREES = [
-  { x: 6, y: 4700 }, { x: 96, y: 4820 }, { x: -24, y: 5000 }, { x: 52, y: 5420 }, { x: -12, y: 5560 },
-  { x: 1336, y: 4640 }, { x: 1262, y: 4780 }, { x: 1356, y: 4980 }, { x: 1300, y: 5480 }, { x: 1374, y: 5600 },
-  { x: 150, y: 5760 }, { x: 290, y: 5770 }, { x: 1120, y: 5770 }, { x: 1230, y: 5760 },
-]
 
 const TUMBLEWEEDS = [
   { y: 1720, d: 15, delay: -3, px: 6 },
@@ -357,21 +326,7 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
 
   return (
     <div className="map-layer overflow-hidden" aria-hidden>
-      {/* Forest: swaying pines */}
-      {TREES.map((tr, i) => (
-        <div
-          key={i}
-          className="position-absolute"
-          style={{
-            left: tr.x,
-            top: tr.y - 21 * U,
-            transformOrigin: '50% 100%',
-            animation: `sway ${3.2 + (i % 4) * 0.6}s ease-in-out ${-i * 0.45}s infinite`,
-          }}
-        >
-          <PixelTree shade={i % 2} c={t.tree} />
-        </div>
-      ))}
+      {/* Forest: drifting leaves */}
       {data.leaves.map((l, i) => (
         <span
           key={i}

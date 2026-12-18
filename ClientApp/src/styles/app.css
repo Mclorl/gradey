@@ -149,10 +149,6 @@
 .anim-confetti { animation: confetti 1.1s cubic-bezier(0.1, 0.7, 0.3, 1) forwards; }
 
 /* ---------- Ambient world motion (Journey maps) ---------- */
-@keyframes sway {
-  0%, 100% { transform: rotate(-2.2deg); }
-  50% { transform: rotate(2.2deg); }
-}
 @keyframes drift-x {
   from { transform: translateX(-420px); }
   to { transform: translateX(1860px); }
