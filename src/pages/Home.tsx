@@ -21,7 +21,6 @@ import {
   type Quest,
   type Suggestion,
 } from "../lib/game";
-import { newSubject } from "../lib/subjects";
 import type { Page } from "../lib/types";
 import SuggestionsModal from "../modals/SuggestionsModal";
 import TimerModal from "../modals/TimerModal";
@@ -184,25 +183,28 @@ function Companion({ onNavigate }: { onNavigate: (p: Page) => void }) {
     const topic = rest.join(" — ").trim() || subjPart;
     const metas = await toFileMetas(files);
     const key = subjPart.trim().toLowerCase();
-    let replaced = false;
+    let missingSubject = false;
     update((d) => {
-      let s = d.subjects.find((x) => x.name.toLowerCase() === key || x.code.toLowerCase() === key);
+      const s = d.subjects.find((x) => x.name.toLowerCase() === key || x.code.toLowerCase() === key);
       if (!s) {
-        s = newSubject(subjPart, "", d.settings);
-        d.subjects.push(s);
-        log(d, `Added subject ${s.name}`, "subject");
+        missingSubject = true;
+        return;
       }
-      replaced = d.tracks.some((t) => t.subjectId === s!.id);
-      const track = generateTrack(s, topic, files, DEFAULT_LEVELS, d.tracks.filter((t) => t.subjectId !== s!.id).map((t) => t.mapIndex));
+      const track = generateTrack(s, topic, files, DEFAULT_LEVELS, d.tracks.map((t) => t.mapIndex));
       track.materials = metas;
-      d.tracks = d.tracks.filter((t) => t.subjectId !== s!.id);
       d.tracks.push(track);
       d.activeTrackId = track.id;
       log(d, `Created a Gradey Journey for ${s.name}: ${track.topic}`, "journey");
       if (d.tracks.length === 1) grantExp(d, 1, "First journey created");
     });
+    if (missingSubject) {
+      toast("Add a subject first before creating a journey.");
+      sessionStorage.setItem("gradey:open-add-subject", "1");
+      onNavigate("manage");
+      return;
+    }
     setDone(true);
-    toast(replaced ? "Journey replaced with your new track" : "Your new Gradey Journey is ready!");
+    toast("Your new Gradey Journey is ready!");
     // Ask the Journey tab to open its Study files panel so the new uploads are visible.
     if (metas.length) sessionStorage.setItem("gradey:show-materials", "1");
     setTimeout(() => onNavigate("journey"), 650);
@@ -326,6 +328,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
     sessionStorage.getItem("gradey:openAddTask") ? "add" : null,
   );
   const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState<"due" | "intensity">("due");
   const [timer, setTimer] = useState<Quest | null>(null);
   const [spin, setSpin] = useState(0);
   const quests = dailyQuests(data);
@@ -336,7 +339,14 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
     : [];
   const matches = (subjectId: string | null) =>
     filter === "all" ? true : filter === "personal" ? !subjectId : subjectId === filter;
-  const open = sortTodos(data.todos.filter((t) => !t.done && matches(t.subjectId)));
+  const openTasks = data.todos.filter((t) => !t.done && matches(t.subjectId));
+  const intensityRank = { heavy: 3, medium: 2, light: 1 } as const;
+  const open =
+    sort === "intensity"
+      ? [...openTasks].sort(
+          (a, b) => intensityRank[b.intensity] - intensityRank[a.intensity] || a.deadline.localeCompare(b.deadline),
+        )
+      : sortTodos(openTasks);
   const crossed =
     st.completedDisplay === "strike"
       ? data.todos.filter((t) => t.done && matches(t.subjectId))
@@ -569,9 +579,10 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
               <div className="mt-[13px] h-px w-full bg-[#9c855f]" />
               <div className="font-inter-bold mt-[14px] flex items-center gap-[8px]">
                 <p className="flex-1 text-[12px] leading-[17px] text-[#84561b]">OPEN TASKS</p>
-                <p className="whitespace-nowrap text-[11px] leading-[15px] text-[#66563c]">
-                  DUE DATE
-                </p>
+                <div className="flex items-center gap-[7px]">
+                  <button type="button" onClick={() => setSort("due")} className={`cursor-pointer whitespace-nowrap text-[11px] leading-[15px] ${sort === "due" ? "text-[#2c293e] underline" : "text-[#66563c]"}`}>DUE DATE</button>
+                  <button type="button" onClick={() => setSort("intensity")} className={`cursor-pointer whitespace-nowrap text-[11px] leading-[15px] ${sort === "intensity" ? "text-[#2c293e] underline" : "text-[#66563c]"}`}>INTENSITY</button>
+                </div>
               </div>
               <div className="mt-[5px] flex max-h-[430px] flex-col gap-[5px] overflow-auto pr-0.5">
                 {open.length === 0 && crossed.length === 0 && (
@@ -601,7 +612,8 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
                         {t.title}
                       </p>
                       <p className="font-inter-bold whitespace-nowrap text-[10px] leading-[14px] text-[#84561b]">
-                        {subjectLabel(data.subjects, t.subjectId)}
+                        {subjectLabel(data.subjects, t.subjectId)}{" "}
+                        <span className="font-inter-medium capitalize text-[#9c855f]">· {t.intensity}</span>
                       </p>
                     </div>
                     <p

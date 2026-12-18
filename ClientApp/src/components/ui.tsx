@@ -123,16 +123,21 @@ export function Input({ className = '', ...p }: InputHTMLAttributes<HTMLInputEle
   )
 }
 
+type SelectOption = { value: string; label: string; disabled?: boolean }
+type SelectGroup = { label: string; options: SelectOption[] }
+
 export function Select({
   value,
   onChange,
   options,
+  groups,
   className = '',
   ariaLabel,
 }: {
   value: string
   onChange: (v: string) => void
-  options: { value: string; label: string }[]
+  options?: SelectOption[]
+  groups?: SelectGroup[]
   className?: string
   ariaLabel?: string
 }) {
@@ -143,10 +148,19 @@ export function Select({
       onChange={(e) => onChange(e.target.value)}
       className={`cursor-pointer rounded-xl border border-[#d6c29d] bg-white px-3 py-2 text-[14px] font-medium text-[#2c293e] outline-none transition-shadow focus:border-[#c88d32] focus:ring-3 focus:ring-[#ffb545]/30 ${className}`}
     >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
+      {options?.map((o) => (
+        <option key={o.value} value={o.value} disabled={o.disabled}>
           {o.label}
         </option>
+      ))}
+      {groups?.map((g) => (
+        <optgroup key={g.label} label={g.label}>
+          {g.options.map((o) => (
+            <option key={o.value} value={o.value} disabled={o.disabled}>
+              {o.label}
+            </option>
+          ))}
+        </optgroup>
       ))}
     </select>
   )

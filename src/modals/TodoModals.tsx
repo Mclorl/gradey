@@ -82,7 +82,7 @@ export function AddTaskModal({ subjects, onSave, onClose }: { subjects: Subject[
             <div className="flex flex-wrap gap-[6px]">
               {(['light', 'medium', 'heavy'] as Intensity[]).map((i) => (
                 <Btn key={i} v={intensity === i ? 'chipOn' : 'chip'} onClick={() => setIntensity(i)}>
-                  {i === 'light' ? 'Light · 15m' : i === 'medium' ? 'Medium · 25m' : 'Heavy · 50m'}
+                  {i[0].toUpperCase() + i.slice(1)}
                 </Btn>
               ))}
             </div>

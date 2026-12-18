@@ -3,9 +3,7 @@ import { Btn, Dialog, Input, Label, Select } from '../components/ui'
 import { grantExp, log, useUser } from '../lib/AppContext'
 import { formatSize, toFileMetas } from '../lib/files'
 import { DEFAULT_LEVELS, generateTrack, MAX_LEVELS } from '../lib/game'
-import { newSubject } from '../lib/subjects'
 
-const NEW = '__new__'
 const MIN_LEVELS = 2
 const PRESETS = [5, 7, 9, MAX_LEVELS]
 
@@ -38,9 +36,10 @@ export default function CompanionModal({
   onCreated?: (trackId: string) => void
   presetSubjectId?: string
 }) {
-  const { data, update, toast } = useUser()
-  const [subjectId, setSubjectId] = useState(presetSubjectId ?? data.subjects[0]?.id ?? NEW)
-  const [newName, setNewName] = useState('')
+  const { data, update, toast, go } = useUser()
+  const [subjectId, setSubjectId] = useState(
+    presetSubjectId && data.subjects.some((s) => s.id === presetSubjectId) ? presetSubjectId : data.subjects[0]?.id ?? '',
+  )
   const [topic, setTopic] = useState('')
   const [count, setCount] = useState(DEFAULT_LEVELS)
   const [custom, setCustom] = useState(false)
@@ -50,16 +49,20 @@ export default function CompanionModal({
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
-  const selectedSubject = data.subjects.find((s) => s.id === subjectId)
-  const resolvedSubjectName = subjectId === NEW ? newName.trim() : selectedSubject?.name ?? ''
-  const subjectReady = resolvedSubjectName.length > 0 && topic.trim().length > 0
+  const selectedSubject = data.subjects.find((s) => s.id === subjectId) ?? null
+  const subjectReady = !!selectedSubject && topic.trim().length > 0
   const materialsReady = files.length > 0
   const customN = Number(customText)
   const levels =
     custom && !(customText.trim() && Number.isInteger(customN) && customN >= MIN_LEVELS && customN <= MAX_LEVELS)
       ? DEFAULT_LEVELS
       : count
-  const existing = data.tracks.find((t) => t.subjectId === subjectId)
+
+  const openAddSubject = () => {
+    sessionStorage.setItem('gradey:open-add-subject', '1')
+    onClose()
+    go('manage')
+  }
 
   const add = (l: FileList | null) => {
     const picked = Array.from(l ?? [])
@@ -69,32 +72,32 @@ export default function CompanionModal({
   }
 
   const create = async () => {
+    if (!selectedSubject) return
     setBusy(true)
     const metas = await toFileMetas(files)
     let createdId = ''
     update((d) => {
-      let subject = d.subjects.find((s) => s.id === subjectId)
-      if (!subject) {
-        subject = newSubject(newName, '', d.settings)
-        d.subjects.push(subject)
-        log(d, `Added subject ${subject.name}`, 'subject')
-      }
+      const subject = d.subjects.find((s) => s.id === subjectId)
+      if (!subject) return
       const track = generateTrack(
         subject,
         topic,
         files,
         levels,
-        d.tracks.filter((t) => t.subjectId !== subject!.id).map((t) => t.mapIndex),
+        d.tracks.filter((t) => t.subjectId !== subject.id).map((t) => t.mapIndex),
       )
       track.materials = metas
-      d.tracks = d.tracks.filter((t) => t.subjectId !== subject!.id)
       d.tracks.push(track)
       d.activeTrackId = track.id
       createdId = track.id
       log(d, `Created a Gradey Journey for ${subject.name}: ${track.topic}`, 'journey')
-      if (d.tracks.length === 1) grantExp(d, 1, 'First journey created')
+      if (d.tracks.filter((t) => t.id !== track.id).length === 0) grantExp(d, 1, 'First journey created')
     })
     setBusy(false)
+    if (!createdId) {
+      toast('Add a subject first before creating a track.')
+      return
+    }
     toast('Your new Gradey Journey is ready!')
     onClose()
     onCreated?.(createdId)
@@ -116,27 +119,33 @@ export default function CompanionModal({
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <Label>Subject</Label>
-          <Select
-            ariaLabel="Subject"
-            value={subjectId}
-            onChange={(v) => setSubjectId(v)}
-            options={[
-              ...data.subjects.map((s) => ({ value: s.id, label: s.code ? `${s.code} · ${s.name}` : s.name })),
-              { value: NEW, label: '+ New subject…' },
-            ]}
-          />
-          {subjectId === NEW && (
-            <Input
-              autoFocus
-              placeholder="Subject name, e.g. Linear Algebra"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-            />
+          {data.subjects.length === 0 ? (
+            <div className="rounded-xl border border-[#e3cfa9] bg-[#fffdf7] px-4 py-3">
+              <p className="text-[13.5px] font-semibold text-[#2c293e]">No subjects yet.</p>
+              <p className="mt-0.5 text-[12.5px] text-[#6b5c47]">Add a subject first (name, code, units, and weights) before creating a track.</p>
+              <Btn v="primary" className="mt-3 !py-1.5 !text-[13px]" onClick={openAddSubject}>
+                + Add subject
+              </Btn>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Select
+                  ariaLabel="Subject"
+                  value={subjectId}
+                  onChange={(v) => setSubjectId(v)}
+                  options={data.subjects.map((s) => ({ value: s.id, label: s.code ? `${s.code} · ${s.name}` : s.name }))}
+                />
+              </div>
+              <Btn v="ghost" className="!shrink-0 !py-2 !text-[13px]" onClick={openAddSubject} title="Add a new subject in Manage Subjects">
+                + Add subject
+              </Btn>
+            </div>
           )}
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label>Topic</Label>
+          <Label>Topic / Track title</Label>
           <Input
             placeholder="e.g. Eigenvalues and eigenvectors, or C# Loops"
             value={topic}
@@ -229,13 +238,13 @@ export default function CompanionModal({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <p className="text-[12px] text-[#6b5c47]">{existing ? 'This replaces the active journey for this subject.' : 'One active journey per subject.'}</p>
+        <p className="text-[12px] text-[#6b5c47]">A subject can have multiple tracks.</p>
         <div className="flex gap-2">
           <Btn v="ghost" onClick={onClose}>
             Cancel
           </Btn>
-          <Btn disabled={!subjectReady || busy} onClick={create}>
-            {busy ? 'Building…' : existing ? 'Replace My Track' : 'Create My Track'}
+          <Btn disabled={!subjectReady || busy || data.subjects.length === 0} onClick={create}>
+            {busy ? 'Building…' : 'Create My Track'}
           </Btn>
         </div>
       </div>

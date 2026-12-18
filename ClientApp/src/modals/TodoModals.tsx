@@ -132,7 +132,7 @@ export function AddTaskModal({
             <div className="flex flex-wrap gap-1.5">
               {(['light', 'medium', 'heavy'] as Intensity[]).map((i) => (
                 <Btn key={i} v={intensity === i ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => setIntensity(i)}>
-                  {i === 'light' ? 'Light · 15m' : i === 'medium' ? 'Medium · 25m' : 'Heavy · 50m'}
+                  {i[0].toUpperCase() + i.slice(1)}
                 </Btn>
               ))}
             </div>

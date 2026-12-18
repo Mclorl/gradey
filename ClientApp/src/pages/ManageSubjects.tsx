@@ -24,6 +24,13 @@ export default function ManageSubjects() {
   const [modal, setModal] = useState<null | { kind: 'add' } | { kind: 'edit' | 'delete'; s: Subject } | { kind: 'semester' }>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
+  useEffect(() => {
+    if (sessionStorage.getItem('gradey:open-add-subject') === '1') {
+      sessionStorage.removeItem('gradey:open-add-subject')
+      setModal({ kind: 'add' })
+    }
+  }, [])
+
   const st = data.settings
   const archive = data.semesters.find((x) => x.id === viewing) ?? null
   const list = archive ? archive.subjects : data.subjects

@@ -100,17 +100,25 @@ export function Input({ className = '', ...p }: InputHTMLAttributes<HTMLInputEle
   )
 }
 
-export function Select({ value, onChange, options, className = '' }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; className?: string }) {
+type SelectOption = { value: string; label: string; disabled?: boolean }
+type SelectGroup = { label: string; options: SelectOption[] }
+export function Select({ value, onChange, options, groups, className = '', ariaLabel }: { value: string; onChange: (v: string) => void; options?: SelectOption[]; groups?: SelectGroup[]; className?: string; ariaLabel?: string }) {
   return (
     <select
+      aria-label={ariaLabel}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={`font-inter-medium cursor-pointer rounded-[9px] border border-[#b9a98c] bg-white px-[11px] py-[9px] text-[14px] text-[#2c293e] outline-none focus:shadow-[0_0_0_3px_#ffb54566] ${className}`}
     >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
+      {options?.map((o) => (
+        <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>
+      ))}
+      {groups?.map((g) => (
+        <optgroup key={g.label} label={g.label}>
+          {g.options.map((o) => (
+            <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>
+          ))}
+        </optgroup>
       ))}
     </select>
   )

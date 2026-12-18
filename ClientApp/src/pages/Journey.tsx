@@ -2,16 +2,115 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import JourneyMap, { mapVariant, type FocusRequest } from '../components/JourneyMap'
 import Leaderboard, { type Row } from '../components/Leaderboard'
 import UploadPage, { type SubmissionPayload } from '../components/UploadPage'
-import { Btn, Input, Select } from '../components/ui'
+import { Btn, Input } from '../components/ui'
 import { STAGE_NAMES, type LevelStatus, type Stage } from '../data/levels'
 import { grantExp, log, useUser } from '../lib/AppContext'
 import { listAccounts, loadData, uid } from '../lib/db'
 import { deleteFileBlob, formatSize, openFile, toFileMetas } from '../lib/files'
-import { achievements, confirmDelete, FINAL_EXP, LEVEL_EXP, MAX_LEVELS, stats, trackToLevels } from '../lib/game'
-import type { FileMeta, Track } from '../lib/types'
+import { achievements, confirmDelete, DAILY_JOURNEY_TASK_LIMIT, FINAL_EXP, journeyTasksDoneToday, LEVEL_EXP, MAX_LEVELS, stats, trackToLevels } from '../lib/game'
+import type { FileMeta, Subject, Track } from '../lib/types'
 import CompanionModal from '../modals/CompanionModal'
 
 type WithClouds = (mid: () => void, after?: () => void) => void
+
+function TrackPicker({
+  tracks,
+  subjects,
+  value,
+  onChange,
+}: {
+  tracks: Track[]
+  subjects: Subject[]
+  value: string
+  onChange: (id: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const current = tracks.find((t) => t.id === value) ?? tracks[0] ?? null
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  if (!current) return null
+
+  const subjectLabel = (s: Subject | undefined) => (s ? (s.code ? `${s.code} · ${s.name}` : s.name) : 'Other')
+  const grouped = new Map<string, Track[]>()
+  for (const t of tracks) {
+    const list = grouped.get(t.subjectId) ?? []
+    list.push(t)
+    grouped.set(t.subjectId, list)
+  }
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-[220px] shrink-0 cursor-pointer items-center gap-2 rounded-xl border-2 border-[#c48b2d] bg-[#fffdf7] px-3 py-1.5 text-left shadow-[0_2px_0_#c48b2d] transition-colors hover:bg-white"
+      >
+        <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-[#2c293e]">{current.topic || current.title}</span>
+        <span className={`shrink-0 text-[11px] text-[#84561b] transition-transform ${open ? 'rotate-180' : ''}`}>▼</span>
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          className="absolute left-0 top-full z-50 mt-2 max-h-[340px] w-[320px] overflow-auto rounded-2xl border-2 border-[#5e422a] bg-[#fff8e6] p-2 shadow-[0_10px_28px_rgba(44,41,62,0.35)]"
+        >
+          {Array.from(grouped.entries()).map(([subjectId, list]) => {
+            const s = subjects.find((x) => x.id === subjectId)
+            return (
+              <div key={subjectId} className="mb-2 last:mb-0">
+                <div className="flex items-center gap-2 rounded-lg bg-[#2c293e] px-2.5 py-1.5">
+                  <span className="size-1.5 shrink-0 rounded-full bg-[#ffd470]" />
+                  <span className="truncate text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#ffd470]">
+                    {subjectLabel(s)}
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-col gap-0.5 pl-2">
+                  {list.map((t) => {
+                    const active = t.id === current.id
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onClick={() => {
+                          onChange(t.id)
+                          setOpen(false)
+                        }}
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium transition-colors ${
+                          active ? 'bg-[#ffdf94] text-[#2c293e]' : 'text-[#6d5c45] hover:bg-white'
+                        }`}
+                      >
+                        <span className="truncate">{t.topic || t.title}</span>
+                        {active && <span className="ml-auto text-[13px] font-bold text-[#286947]">✓</span>}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 
 export default function Journey({ withClouds }: { withClouds: WithClouds }) {
   const { data, update, account, toast } = useUser()
@@ -102,6 +201,11 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
 
   const start = (id: number) => {
     if (statusOf(id) !== 'available') return
+    const doneToday = journeyTasksDoneToday(data)
+    if (doneToday >= DAILY_JOURNEY_TASK_LIMIT) {
+      toast(`Daily limit reached: you can complete up to ${DAILY_JOURNEY_TASK_LIMIT} journey tasks per day (quests/timer don't count).`)
+      return
+    }
     withClouds(() => {
       setActiveId(id)
       setView('upload')
@@ -117,6 +221,10 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
 
   const submit = async (id: number, payload: SubmissionPayload) => {
     if (!track || submittingRef.current) return
+    if (journeyTasksDoneToday(data) >= DAILY_JOURNEY_TASK_LIMIT) {
+      toast(`Daily limit reached: you can complete up to ${DAILY_JOURNEY_TASK_LIMIT} journey tasks per day (quests/timer don't count).`)
+      return
+    }
     submittingRef.current = true
     try {
       const metas = await toFileMetas(payload.files)
@@ -195,17 +303,8 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
       />
 
       {/* Journey toolbar */}
-      <div className="absolute left-3 top-3 z-30 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-2xl border-2 border-[#5e422a] bg-[#fff4d6]/95 p-2 shadow-[0_5px_0_#5e422a] backdrop-blur-xs sm:left-5 sm:top-5">
-        <Select
-          ariaLabel="Switch track"
-          value={track.id}
-          onChange={switchTrack}
-          className="max-w-[220px] !py-1.5 !text-[13.5px]"
-          options={data.tracks.map((t) => {
-            const s = data.subjects.find((x) => x.id === t.subjectId)
-            return { value: t.id, label: s ? (s.code ? `${s.code} · ${s.name}` : s.name) : t.title }
-          })}
-        />
+      <div className="absolute left-3 top-3 z-40 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-2xl border-2 border-[#5e422a] bg-[#fff4d6]/95 p-2 shadow-[0_5px_0_#5e422a] backdrop-blur-xs sm:left-5 sm:top-5">
+        <TrackPicker tracks={data.tracks} subjects={data.subjects} value={track.id} onChange={switchTrack} />
         <span className="hidden px-1.5 text-[12px] font-semibold text-[#84561b] sm:inline">
           {mapVariant(track.mapIndex).name}
         </span>
@@ -317,6 +416,20 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
       </div>
 
       <div className="gradey-scroll flex-1 overflow-auto p-4">
+        <div className="mb-4 rounded-xl border border-[#e3cfa9] bg-white/80 p-3">
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#84561b]">Track topic</p>
+          <Input
+            aria-label="Track topic title"
+            value={track.topic || track.title}
+            onChange={(e) => {
+              const v = e.target.value
+              mut((t) => { t.topic = v; t.title = v })
+            }}
+            placeholder="Track topic title"
+            className="mt-2"
+          />
+          <p className="mt-1.5 text-[11.5px] text-[#7a6d5d]">You can edit the track title/topic here.</p>
+        </div>
         {tab === 'levels' && (
           <ol className="flex flex-col gap-2">
             {track.levels.map((l, i) => {

@@ -12,6 +12,16 @@ export function stats(exp: number) {
   return { level, hp: 5 + level * 2, mana: 3 + level, into: exp % EXP_PER_LEVEL, need: EXP_PER_LEVEL }
 }
 
+export const DAILY_JOURNEY_TASK_LIMIT = 11
+
+export function journeyTasksDoneToday(d: UserData) {
+  const k = dayKey(new Date())
+  return d.tracks.reduce(
+    (n, t) => n + t.levels.filter((l) => l.done && l.completedAt && dayKey(new Date(l.completedAt)) === k).length,
+    0,
+  )
+}
+
 export const CLASSES = {
   fighter: { name: 'Fighter', blurb: 'Charges head-first into every deadline.' },
   mage: { name: 'Mage', blurb: 'Channels focus into deep mastery.' },

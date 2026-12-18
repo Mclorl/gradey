@@ -21,7 +21,6 @@ import {
   suggestions,
   type Suggestion,
 } from '../lib/game'
-import { newSubject } from '../lib/subjects'
 import { usePomodoro } from '../lib/PomodoroContext'
 import type { Page } from '../lib/types'
 import SuggestionsModal from '../modals/SuggestionsModal'
@@ -166,24 +165,15 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
 
     const metas = await toFileMetas(files)
     const key = subjPart.trim().toLowerCase()
-    let replaced = false
+    let missingSubject = false
     update((d) => {
-      let s = d.subjects.find((x) => x.name.toLowerCase() === key || x.code.toLowerCase() === key)
+      const s = d.subjects.find((x) => x.name.toLowerCase() === key || x.code.toLowerCase() === key)
       if (!s) {
-        s = newSubject(subjPart, '', d.settings)
-        d.subjects.push(s)
-        log(d, `Added subject ${s.name}`, 'subject')
+        missingSubject = true
+        return
       }
-      replaced = d.tracks.some((t) => t.subjectId === s!.id)
-      const track = generateTrack(
-        s,
-        topic,
-        files,
-        DEFAULT_LEVELS,
-        d.tracks.filter((t) => t.subjectId !== s!.id).map((t) => t.mapIndex),
-      )
+      const track = generateTrack(s, topic, files, DEFAULT_LEVELS, d.tracks.map((t) => t.mapIndex))
       track.materials = metas
-      d.tracks = d.tracks.filter((t) => t.subjectId !== s!.id)
       d.tracks.push(track)
       d.activeTrackId = track.id
       log(d, `Created a Gradey Journey for ${s.name}: ${track.topic}`, 'journey')
@@ -191,8 +181,14 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
     })
 
     setBusy(false)
+    if (missingSubject) {
+      toast('Add a subject first before creating a journey.')
+      sessionStorage.setItem('gradey:open-add-subject', '1')
+      onNavigate('manage')
+      return
+    }
     setDone(true)
-    toast(replaced ? 'Journey updated with your new track' : 'Your new Gradey Journey is ready!')
+    toast('Your new Gradey Journey is ready!')
     if (metas.length) sessionStorage.setItem('gradey:show-materials', '1')
     setTimeout(() => onNavigate('journey'), 650)
   }
@@ -335,6 +331,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
     sessionStorage.getItem('gradey:openAddTask') ? 'add' : null,
   )
   const [filter, setFilter] = useState('all')
+  const [sort, setSort] = useState<'due' | 'intensity'>('due')
   const [spin, setSpin] = useState(0)
 
   const quests = dailyQuests(data)
@@ -346,7 +343,14 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
 
   const matches = (subjectId: string | null) =>
     filter === 'all' ? true : filter === 'personal' ? !subjectId : subjectId === filter
-  const open = sortTodos(data.todos.filter((t) => !t.done && matches(t.subjectId)))
+  const openTasks = data.todos.filter((t) => !t.done && matches(t.subjectId))
+  const intensityRank = { heavy: 3, medium: 2, light: 1 } as const
+  const open =
+    sort === 'intensity'
+      ? [...openTasks].sort(
+          (a, b) => intensityRank[b.intensity] - intensityRank[a.intensity] || a.deadline.localeCompare(b.deadline),
+        )
+      : sortTodos(openTasks)
   const crossed = st.completedDisplay === 'strike' ? data.todos.filter((t) => t.done && matches(t.subjectId)) : []
   const filterLabel =
     filter === 'all' ? 'All subjects' : filter === 'personal' ? 'Personal' : subjectLabel(data.subjects, filter)
@@ -526,9 +530,17 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
 
             <div className="my-4 h-px bg-[#e3cfa9]" />
 
-            <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-[0.1em]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.1em]">
               <span className="text-[#84561b]">Open Tasks ({open.length})</span>
-              <span className="text-[#6d5c45]">Due Date</span>
+              <span className="flex items-center gap-1 normal-case tracking-normal">
+                <span className="mr-0.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#8a7960]">Sort:</span>
+                <Btn v={sort === 'due' ? 'chipOn' : 'chip'} className="!py-1 !text-[11.5px]" onClick={() => setSort('due')}>
+                  Due date
+                </Btn>
+                <Btn v={sort === 'intensity' ? 'chipOn' : 'chip'} className="!py-1 !text-[11.5px]" onClick={() => setSort('intensity')}>
+                  Intensity
+                </Btn>
+              </span>
             </div>
 
             <div className="gradey-scroll mt-2.5 flex max-h-[360px] flex-1 flex-col gap-2 overflow-auto pr-0.5">
@@ -557,7 +569,10 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
                     <p className={`truncate text-[13.5px] font-semibold text-[#2c293e] ${t.done ? 'line-through' : ''}`}>
                       {t.title}
                     </p>
-                    <p className="text-[11px] font-bold text-[#84561b]">{subjectLabel(data.subjects, t.subjectId)}</p>
+                    <p className="text-[11px] font-bold text-[#84561b]">
+                      {subjectLabel(data.subjects, t.subjectId)}{' '}
+                      <span className="font-medium capitalize text-[#8a7960]">· {t.intensity}</span>
+                    </p>
                   </div>
                   <p
                     className={`whitespace-nowrap text-[11.5px] font-semibold tabular-nums ${
