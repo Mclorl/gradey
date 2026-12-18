@@ -296,8 +296,9 @@ export default function ManageSubjects() {
 function NewSemesterModal({ onClose, onConfirm }: { onClose: () => void; onConfirm: (label: string, year: string) => void }) {
   const { data } = useUser()
   const n = nextSemester(data.settings.semesterLabel, data.settings.schoolYear)
+  const currentYear = new Date().getFullYear()
   const [label, setLabel] = useState(n.label)
-  const [year, setYear] = useState(n.year)
+  const [year, setYear] = useState(`${currentYear}-${currentYear + 1}`)
 
   return (
     <Dialog

@@ -5,39 +5,96 @@ import { attendanceRate, categoryAvg, confirmDelete, formatDate, weightsTotal } 
 import type { AttendanceStatus, Category, ScoreEntry, Subject } from '../lib/types'
 import { CalendarModal } from './TodoModals'
 
-type W = { id?: string; name: string; weight: number }
+type W = { id?: string; name: string; weight: number; attendanceWeights?: { present: number; late: number; absent: number } }
+
+const isAttendanceName = (name: string) => /attend/i.test(name)
+const defaultAttendanceWeights = () => ({ present: 100, late: 50, absent: 0 })
 
 /** Editable list of requirement weights that must add up to 100%. */
 export function WeightsEditor({ rows, onChange }: { rows: W[]; onChange: (r: W[]) => void }) {
   const total = weightsTotal(rows)
   const ok = total === 100
+  const setRow = (i: number, patch: Partial<W>) => onChange(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  const setAttendance = (i: number, key: 'present' | 'late' | 'absent', value: number) => {
+    const r = rows[i]
+    const w = { ...(r.attendanceWeights ?? defaultAttendanceWeights()), [key]: Math.max(0, Math.min(100, value)) }
+    setRow(i, { attendanceWeights: w })
+  }
   return (
     <div className="flex flex-col gap-[7px]">
       <Label aside={<span className={ok ? 'text-[#386347]' : 'text-[#a8452f]'}>Total {total}%{ok ? ' ✓' : ' · must equal 100%'}</span>}>Requirement weights</Label>
       <div className="flex flex-col gap-2">
         {rows.map((r, i) => (
-          <div key={r.id ?? i} className="flex items-center gap-2">
-            <Input aria-label="Requirement name" value={r.name} onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-            <div className="relative w-[96px] shrink-0">
+          <div key={r.id ?? i} className="flex flex-col gap-2 rounded-xl border border-[#eadcc2] bg-[#fffdf8] p-2.5">
+            <div className="flex items-center gap-2">
               <Input
-                aria-label={`${r.name} weight`}
-                type="number"
-                min={0}
-                max={100}
-                value={Number.isFinite(r.weight) ? r.weight : 0}
-                onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, weight: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } : x)))}
-                className="pr-7"
+                aria-label="Requirement name"
+                placeholder="Requirement name"
+                value={r.name}
+                onChange={(e) => {
+                  const name = e.target.value
+                  const patch: Partial<W> = { name }
+                  if (isAttendanceName(name) && !r.attendanceWeights) patch.attendanceWeights = defaultAttendanceWeights()
+                  setRow(i, patch)
+                }}
               />
-              <span className="font-inter-medium pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-[#9c855f]">%</span>
+              <div className="relative w-[96px] shrink-0">
+                <Input
+                  aria-label={`${r.name || 'Requirement'} weight`}
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={Number.isFinite(r.weight) ? r.weight : 0}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                    if (raw !== e.target.value) e.target.value = raw
+                    setRow(i, { weight: Math.max(0, Math.min(100, Number(raw) || 0)) })
+                  }}
+                  className="pr-7"
+                />
+                <span className="font-inter-medium pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-[#9c855f]">%</span>
+              </div>
+              <button type="button" aria-label={`Remove ${r.name || 'requirement'}`} disabled={rows.length <= 1} onClick={() => onChange(rows.filter((_, j) => j !== i))} className="shrink-0 cursor-pointer px-2 text-[18px] text-[#84561b] disabled:opacity-30">
+                ×
+              </button>
             </div>
-            <button type="button" aria-label={`Remove ${r.name}`} disabled={rows.length <= 1} onClick={() => onChange(rows.filter((_, j) => j !== i))} className="shrink-0 cursor-pointer px-2 text-[18px] text-[#84561b] disabled:opacity-30">
-              ×
-            </button>
+            {isAttendanceName(r.name) && (
+              <div className="grid grid-cols-3 gap-2 pl-0.5">
+                {([
+                  ['present', 'Present'],
+                  ['late', 'Late'],
+                  ['absent', 'Absent'],
+                ] as const).map(([key, label]) => (
+                  <div key={key} className="flex flex-col gap-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#7a6a52]">{label}</span>
+                    <div className="relative">
+                      <Input
+                        aria-label={`${label} attendance weight`}
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={(r.attendanceWeights ?? defaultAttendanceWeights())[key]}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                          if (raw !== e.target.value) e.target.value = raw
+                          setAttendance(i, key, Number(raw) || 0)
+                        }}
+                        className="!py-2 pr-7 text-[13px]"
+                      />
+                      <span className="font-inter-medium pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] text-[#9c855f]">%</span>
+                    </div>
+                  </div>
+                ))}
+                <p className="col-span-3 text-[11.5px] text-[#7a6a52]">Attendance score uses these values (per logged class) within the Attendance category weight.</p>
+              </div>
+            )}
           </div>
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Btn v="chip" onClick={() => onChange([...rows, { id: uid(), name: 'New requirement', weight: Math.max(0, 100 - total) }])}>
+        <Btn v="chip" onClick={() => onChange([...rows, { id: uid(), name: '', weight: Math.max(0, 100 - total) }])}>
           + Add requirement
         </Btn>
         {!ok && rows.length > 0 && (
@@ -77,7 +134,18 @@ export function SubjectModal({ subject, defaults, onSave, onClose }: { subject?:
           </div>
           <div className="flex flex-col gap-[7px]">
             <Label>Units</Label>
-            <Input type="number" min={0} max={10} value={units} onChange={(e) => setUnits(Number(e.target.value) || 0)} />
+            <Input
+              type="number"
+              min={0}
+              max={10}
+              value={units}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                if (raw !== e.target.value) e.target.value = raw
+                setUnits(Number(raw) || 0)
+              }}
+            />
           </div>
         </div>
         <WeightsEditor rows={rows} onChange={setRows} />
@@ -107,7 +175,7 @@ export function SubjectModal({ subject, defaults, onSave, onClose }: { subject?:
 }
 
 export function RequirementsModal({ subject, onSave, onClose }: { subject: Subject; onSave: (c: Category[]) => void; onClose: () => void }) {
-  const [rows, setRows] = useState<W[]>(subject.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight })))
+  const [rows, setRows] = useState<W[]>(subject.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight, attendanceWeights: c.attendanceWeights })))
   const valid = weightsTotal(rows) === 100 && rows.every((r) => r.name.trim())
   return (
     <Dialog eyebrow={subject.code || 'GRADES'} title="Edit subject requirements" onClose={onClose} width={560} description={`Adjust the requirements for ${subject.name}. Weights must add up to 100%.`}>
@@ -169,9 +237,32 @@ export function ScoreModal({ subject, category, onSave, onClose }: { subject: Su
         {rows.map((r, i) => (
           <div key={r.id} className="grid grid-cols-[1fr_80px_16px_80px_28px] items-center gap-2">
             <Input aria-label="Item name" value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
-            <Input aria-label="Score" type="number" min={0} value={r.score} onChange={(e) => set(i, { score: Number(e.target.value) || 0 })} className={r.score > r.total ? '!border-[#a8452f]' : ''} />
+            <Input
+              aria-label="Score"
+              type="number"
+              min={0}
+              value={r.score}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                if (raw !== e.target.value) e.target.value = raw
+                set(i, { score: Number(raw) || 0 })
+              }}
+              className={r.score > r.total ? '!border-[#a8452f]' : ''}
+            />
             <span className="font-inter-medium text-center text-[#9c855f]">/</span>
-            <Input aria-label="Total" type="number" min={1} value={r.total} onChange={(e) => set(i, { total: Number(e.target.value) || 0 })} />
+            <Input
+              aria-label="Total"
+              type="number"
+              min={1}
+              value={r.total}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                if (raw !== e.target.value) e.target.value = raw
+                set(i, { total: Number(raw) || 0 })
+              }}
+            />
             <button type="button" aria-label={`Remove ${r.label}`} onClick={() => confirmDelete(`“${r.label}”`) && setRows(rows.filter((_, j) => j !== i))} className="cursor-pointer text-[18px] text-[#84561b]">
               ×
             </button>

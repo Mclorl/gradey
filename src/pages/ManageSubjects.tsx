@@ -213,8 +213,9 @@ export default function ManageSubjects() {
 function NewSemesterModal({ onClose, onConfirm }: { onClose: () => void; onConfirm: (label: string, year: string) => void }) {
   const { data } = useUser()
   const n = nextSemester(data.settings.semesterLabel, data.settings.schoolYear)
+  const currentYear = new Date().getFullYear()
   const [label, setLabel] = useState(n.label)
-  const [year, setYear] = useState(n.year)
+  const [year, setYear] = useState(`${currentYear}-${currentYear + 1}`)
   return (
     <Dialog eyebrow="MANAGE SUBJECTS" title="Start a new semester" onClose={onClose} width={520} description={`Your ${data.subjects.length} current subject${data.subjects.length === 1 ? '' : 's'} will move to Previous Semester as archived tracks.`}>
       <div className="grid gap-3 sm:grid-cols-2">

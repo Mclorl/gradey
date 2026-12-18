@@ -31,12 +31,22 @@ export const categoryAvg = (c: Category) => {
   return total > 0 ? (c.scores.reduce((s, x) => s + x.score, 0) / total) * 100 : null
 }
 
-const isAttendance = (c: Category) => /attend/i.test(c.name)
+export const isAttendance = (c: Category) => /attend/i.test(c.name)
 
-export function attendanceRate(s: Subject): number | null {
+export function attendanceValue(status: AttendanceStatus, w?: { present: number; late: number; absent: number }) {
+  if (w) {
+    if (status === 'present') return w.present
+    if (status === 'late') return w.late
+    return w.absent
+  }
+  return status === 'present' ? 100 : status === 'late' ? 50 : 0
+}
+
+export function attendanceRate(s: Subject, category?: Category): number | null {
   if (!s.attendance.length) return null
-  const pts = s.attendance.reduce((p, a) => p + (a.status === 'present' ? 1 : a.status === 'late' ? 0.5 : 0), 0)
-  return (pts / s.attendance.length) * 100
+  const w = category?.attendanceWeights
+  const pts = s.attendance.reduce((p, a) => p + attendanceValue(a.status, w), 0)
+  return pts / s.attendance.length
 }
 
 /** Normalized running average: categories without grades yet don't pull the average down. */
@@ -44,7 +54,7 @@ export function subjectGrade(s: Subject): number | null {
   let w = 0
   let sum = 0
   for (const c of s.categories) {
-    const avg = isAttendance(c) ? attendanceRate(s) : categoryAvg(c)
+    const avg = isAttendance(c) ? attendanceRate(s, c) : categoryAvg(c)
     if (avg == null) continue
     w += c.weight
     sum += avg * c.weight
@@ -68,7 +78,7 @@ export function requiredScore(s: Subject, target: number): number | null {
   let sum = 0
   let openW = 0
   for (const c of s.categories) {
-    const avg = isAttendance(c) ? attendanceRate(s) : categoryAvg(c)
+    const avg = isAttendance(c) ? attendanceRate(s, c) : categoryAvg(c)
     if (avg == null) openW += c.weight
     else {
       gradedW += c.weight

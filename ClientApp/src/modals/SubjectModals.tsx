@@ -5,11 +5,20 @@ import { attendanceRate, categoryAvg, confirmDelete, formatDate, weightsTotal } 
 import type { AttendanceStatus, Category, ScoreEntry, Subject } from '../lib/types'
 import { CalendarModal } from './TodoModals'
 
-type W = { id?: string; name: string; weight: number }
+type W = { id?: string; name: string; weight: number; attendanceWeights?: { present: number; late: number; absent: number } }
+
+const isAttendanceName = (name: string) => /attend/i.test(name)
+const defaultAttendanceWeights = () => ({ present: 100, late: 50, absent: 0 })
 
 export function WeightsEditor({ rows, onChange }: { rows: W[]; onChange: (r: W[]) => void }) {
   const total = weightsTotal(rows)
   const ok = total === 100
+  const setRow = (i: number, patch: Partial<W>) => onChange(rows.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  const setAttendance = (i: number, key: 'present' | 'late' | 'absent', value: number) => {
+    const r = rows[i]
+    const w = { ...(r.attendanceWeights ?? defaultAttendanceWeights()), [key]: Math.max(0, Math.min(100, value)) }
+    setRow(i, { attendanceWeights: w })
+  }
   return (
     <div className="flex flex-col gap-2">
       <Label aside={<span className={ok ? 'text-[#286947]' : 'text-[#b8432e]'}>Total {total}%{ok ? ' ✓' : ' · must equal 100%'}</span>}>
@@ -17,41 +26,83 @@ export function WeightsEditor({ rows, onChange }: { rows: W[]; onChange: (r: W[]
       </Label>
       <div className="flex flex-col gap-2">
         {rows.map((r, i) => (
-          <div key={r.id ?? i} className="flex items-center gap-2">
-            <Input
-              aria-label="Requirement name"
-              value={r.name}
-              onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-            />
-            <div className="relative w-[96px] shrink-0">
+          <div key={r.id ?? i} className="flex flex-col gap-2 rounded-xl border border-[#eadcc2] bg-[#fffdf8] p-2.5">
+            <div className="flex items-center gap-2">
               <Input
-                aria-label={`${r.name} weight`}
-                type="number"
-                min={0}
-                max={100}
-                value={Number.isFinite(r.weight) ? r.weight : 0}
-                onChange={(e) =>
-                  onChange(
-                    rows.map((x, j) =>
-                      j === i ? { ...x, weight: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } : x,
-                    ),
-                  )
-                }
-                className="pr-7"
+                aria-label="Requirement name"
+                placeholder="Requirement name"
+                value={r.name}
+                onChange={(e) => {
+                  const name = e.target.value
+                  const patch: Partial<W> = { name }
+                  if (isAttendanceName(name) && !r.attendanceWeights) patch.attendanceWeights = defaultAttendanceWeights()
+                  setRow(i, patch)
+                }}
               />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-[#8a7960]">
-                %
-              </span>
+              <div className="relative w-[96px] shrink-0">
+                <Input
+                  aria-label={`${r.name || 'Requirement'} weight`}
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={Number.isFinite(r.weight) ? r.weight : 0}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                    if (raw !== e.target.value) e.target.value = raw
+                    onChange(
+                      rows.map((x, j) =>
+                        j === i ? { ...x, weight: Math.max(0, Math.min(100, Number(raw) || 0)) } : x,
+                      ),
+                    )
+                  }}
+                  className="pr-7"
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-[#8a7960]">
+                  %
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label={`Remove ${r.name || 'requirement'}`}
+                disabled={rows.length <= 1}
+                onClick={() => onChange(rows.filter((_, j) => j !== i))}
+                className="shrink-0 cursor-pointer px-2 text-lg text-[#84561b] hover:text-[#b8432e] disabled:opacity-30"
+              >
+                ×
+              </button>
             </div>
-            <button
-              type="button"
-              aria-label={`Remove ${r.name}`}
-              disabled={rows.length <= 1}
-              onClick={() => onChange(rows.filter((_, j) => j !== i))}
-              className="shrink-0 cursor-pointer px-2 text-lg text-[#84561b] hover:text-[#b8432e] disabled:opacity-30"
-            >
-              ×
-            </button>
+            {isAttendanceName(r.name) && (
+              <div className="grid grid-cols-3 gap-2 pl-0.5">
+                {([
+                  ['present', 'Present'],
+                  ['late', 'Late'],
+                  ['absent', 'Absent'],
+                ] as const).map(([key, label]) => (
+                  <div key={key} className="flex flex-col gap-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#7a6a52]">{label}</span>
+                    <div className="relative">
+                      <Input
+                        aria-label={`${label} attendance weight`}
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={(r.attendanceWeights ?? defaultAttendanceWeights())[key]}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                          if (raw !== e.target.value) e.target.value = raw
+                          setAttendance(i, key, Number(raw) || 0)
+                        }}
+                        className="!py-2 pr-7 text-[13px]"
+                      />
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[12px] font-medium text-[#8a7960]">%</span>
+                    </div>
+                  </div>
+                ))}
+                <p className="col-span-3 text-[11.5px] text-[#7a6a52]">Attendance score uses these values (per logged class) within the Attendance category weight.</p>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -59,7 +110,7 @@ export function WeightsEditor({ rows, onChange }: { rows: W[]; onChange: (r: W[]
         <Btn
           v="chip"
           className="!py-1.5 !text-[13px]"
-          onClick={() => onChange([...rows, { id: uid(), name: 'New requirement', weight: Math.max(0, 100 - total) }])}
+          onClick={() => onChange([...rows, { id: uid(), name: '', weight: Math.max(0, 100 - total) }])}
         >
           + Add requirement
         </Btn>
@@ -96,7 +147,7 @@ export function SubjectModal({
   const [code, setCode] = useState(subject?.code ?? '')
   const [units, setUnits] = useState(subject?.units ?? 3)
   const [rows, setRows] = useState<W[]>(
-    subject ? subject.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight })) : defaults.map((d) => ({ id: uid(), ...d })),
+    subject ? subject.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight, attendanceWeights: c.attendanceWeights })) : defaults.map((d) => ({ id: uid(), ...d, ...( /attend/i.test(d.name) ? { attendanceWeights: { present: 100, late: 50, absent: 0 } } : {} ) })),
   )
   const valid = name.trim().length > 0 && weightsTotal(rows) === 100 && rows.every((r) => r.name.trim())
 
@@ -120,7 +171,18 @@ export function SubjectModal({
           </div>
           <div className="flex flex-col gap-1.5">
             <Label>Units</Label>
-            <Input type="number" min={0} max={10} value={units} onChange={(e) => setUnits(Number(e.target.value) || 0)} />
+            <Input
+              type="number"
+              min={0}
+              max={10}
+              value={units}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                if (raw !== e.target.value) e.target.value = raw
+                setUnits(Number(raw) || 0)
+              }}
+            />
           </div>
         </div>
         <WeightsEditor rows={rows} onChange={setRows} />
@@ -142,6 +204,7 @@ export function SubjectModal({
                 name: r.name.trim(),
                 weight: r.weight,
                 scores: prev.find((p) => p.id === r.id)?.scores ?? [],
+                ...(isAttendanceName(r.name) ? { attendanceWeights: r.attendanceWeights ?? prev.find((p) => p.id === r.id)?.attendanceWeights ?? defaultAttendanceWeights() } : {}),
               })),
             })
             onClose()
@@ -155,7 +218,7 @@ export function SubjectModal({
 }
 
 export function RequirementsModal({ subject, onSave, onClose }: { subject: Subject; onSave: (c: Category[]) => void; onClose: () => void }) {
-  const [rows, setRows] = useState<W[]>(subject.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight })))
+  const [rows, setRows] = useState<W[]>(subject.categories.map((c) => ({ id: c.id, name: c.name, weight: c.weight, attendanceWeights: c.attendanceWeights })))
   const valid = weightsTotal(rows) === 100 && rows.every((r) => r.name.trim())
   return (
     <Dialog
@@ -179,6 +242,7 @@ export function RequirementsModal({ subject, onSave, onClose }: { subject: Subje
                 name: r.name.trim(),
                 weight: r.weight,
                 scores: subject.categories.find((c) => c.id === r.id)?.scores ?? [],
+                ...(isAttendanceName(r.name) ? { attendanceWeights: r.attendanceWeights ?? subject.categories.find((c) => c.id === r.id)?.attendanceWeights ?? defaultAttendanceWeights() } : {}),
               })),
             )
             onClose()
@@ -260,7 +324,12 @@ export function ScoreModal({
               type="number"
               min={0}
               value={r.score}
-              onChange={(e) => set(i, { score: Number(e.target.value) || 0 })}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                if (raw !== e.target.value) e.target.value = raw
+                set(i, { score: Number(raw) || 0 })
+              }}
               className={r.score > r.total ? '!border-[#b8432e]' : ''}
             />
             <span className="text-center font-medium text-[#8a7960]">/</span>
@@ -269,7 +338,12 @@ export function ScoreModal({
               type="number"
               min={1}
               value={r.total}
-              onChange={(e) => set(i, { total: Number(e.target.value) || 0 })}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/^0+(?=\d)/, '')
+                if (raw !== e.target.value) e.target.value = raw
+                set(i, { total: Number(raw) || 0 })
+              }}
             />
             <button
               type="button"

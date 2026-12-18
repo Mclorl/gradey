@@ -47,6 +47,7 @@ export interface Category {
   name: string
   weight: number
   scores: ScoreEntry[]
+  attendanceWeights?: { present: number; late: number; absent: number }
 }
 
 export type AttendanceStatus = 'present' | 'late' | 'absent'

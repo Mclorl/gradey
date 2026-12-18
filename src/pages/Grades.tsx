@@ -112,7 +112,7 @@ export default function Grades() {
             </div>
             {!s.categories.some((c) => /attend/i.test(c.name)) && (
               <div className="flex items-center justify-between rounded-[12px] border border-[#dcc69d] bg-[#fffcf5] px-4 py-3">
-                <p className="font-inter-semibold text-[14px] text-[#2c293e]">Attendance: {attendanceRate(s) == null ? '—' : `${attendanceRate(s)!.toFixed(0)}%`}</p>
+                <p className="font-inter-semibold text-[14px] text-[#2c293e]">Attendance: {(() => { const ac = s.categories.find((x) => /attend/i.test(x.name)); const r = attendanceRate(s, ac); return r == null ? '-' : `${r.toFixed(0)}%`; })()}</p>
                 <Btn v="chip" onClick={() => setM({ kind: 'attend', s })}>
                   Edit attendance
                 </Btn>
