@@ -296,6 +296,9 @@ export default function Settings() {
               <Row label="Focus length (minutes)" desc="Default duration of each Daily Quest focus session">
                 <NumBox label="Focus length" value={st.focusMinutes} min={5} max={90} onCommit={(v) => set('focusMinutes', v)} />
               </Row>
+              <p className="rounded-xl bg-[#f7eedb] px-4 py-2.5 text-[12.5px] text-[#6d593e]">
+                Tip: the timer modal includes a <span className="font-semibold text-[#5e4522]">Demo (15s)</span> preset for quick testing. It does not change this default focus length.
+              </p>
               <Row label="Short break (minutes)" desc="Rest interval between focus blocks">
                 <NumBox label="Short break" value={st.shortBreak} min={1} max={30} onCommit={(v) => set('shortBreak', v)} />
               </Row>

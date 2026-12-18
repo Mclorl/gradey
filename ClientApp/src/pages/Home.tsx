@@ -22,7 +22,7 @@ import {
   type Suggestion,
 } from '../lib/game'
 import { newSubject } from '../lib/subjects'
-import { usePomodoro } from '../lib/PomodoroContext'
+import { usePomodoro, expForFocusSeconds } from '../lib/PomodoroContext'
 import type { Page } from '../lib/types'
 import SuggestionsModal from '../modals/SuggestionsModal'
 import { AddTaskModal, FilterModal, HistoryModal } from '../modals/TodoModals'
@@ -34,6 +34,13 @@ function StreakPill({ days }: { days: number }) {
       {days}-Day Streak
     </span>
   )
+}
+
+function formatQuestTimer(seconds: number, live: boolean) {
+  const total = Math.max(0, Math.ceil(seconds))
+  const mm = String(Math.floor(total / 60)).padStart(2, '0')
+  const ss = String(total % 60).padStart(2, '0')
+  return live || total < 60 ? `${mm}:${ss}` : `${Math.round(total / 60)}m`
 }
 
 function JourneyHeroRow() {
@@ -336,6 +343,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
   )
   const [filter, setFilter] = useState('all')
   const [spin, setSpin] = useState(0)
+  const [hoveredQuestId, setHoveredQuestId] = useState<string | null>(null)
 
   const quests = dailyQuests(data)
   const doneToday = data.questsDone.date === today() ? data.questsDone.ids : []
@@ -384,7 +392,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-baseline gap-2.5">
                   <h2 className="text-[22px] font-bold tracking-[-0.02em] text-[#2c293e]">Daily Quests</h2>
-                  <span className="text-[13px] font-semibold text-[#d97706]">+{st.questExp} EXP each</span>
+                  <span className="text-[13px] font-semibold text-[#d97706]">XP by session length</span>
                 </div>
                 <Btn v="chip" className="!py-1.5 !text-[12.5px]" onClick={pomo.openStandalone}>
                   {pomo.hasActiveSession ? 'Resume Pomodoro' : 'Open Pomodoro'}
@@ -395,35 +403,75 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
               <div className="mt-4 flex flex-col gap-3">
                 {quests.map((q) => {
                   const done = doneToday.includes(q.id)
-                  const activeHere = pomo.session.questId === q.id && pomo.hasActiveSession && !done
+                  const activeHere = pomo.session.questId === q.id && pomo.phase === 'focus' && pomo.hasActiveSession && !done
+                  const selectedSeconds =
+                    pomo.phase === 'focus' && pomo.totalSec > 0 ? pomo.totalSec : pomo.durations.focus * 60
+                  const displaySeconds = activeHere ? pomo.left : selectedSeconds
+                  const xp = expForFocusSeconds(activeHere ? pomo.totalSec : selectedSeconds)
+                  const timeLabel = formatQuestTimer(displaySeconds, activeHere)
+                  const runningHere = activeHere && pomo.running
+                  const pausedHere = activeHere && !pomo.running && !pomo.finished
+                  const hovered = hoveredQuestId === q.id
+                  const buttonLabel = done
+                    ? 'Done ✓'
+                    : runningHere
+                      ? hovered
+                        ? 'Pause'
+                        : 'Running'
+                      : pausedHere
+                        ? hovered
+                          ? 'Resume'
+                          : 'Paused'
+                        : 'Start'
                   return (
                     <div
                       key={q.id}
                       className="flex flex-wrap items-center gap-3 rounded-xl border border-[#ccb384] bg-[#f7eedb] px-4 py-3 sm:flex-nowrap"
                     >
-                      <p
-                        className={`min-w-0 flex-1 text-[14px] font-semibold text-[#2c293e] ${
-                          done ? 'line-through opacity-55' : ''
-                        }`}
-                      >
-                        {q.title}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`truncate text-[14px] font-semibold text-[#2c293e] ${
+                            done ? 'line-through opacity-55' : ''
+                          }`}
+                        >
+                          {q.title}
+                        </p>
+                        <p className="mt-0.5 text-[11.5px] font-medium text-[#7c6a50]">+{xp} XP on completion</p>
+                      </div>
                       <div className="flex shrink-0 items-center gap-3">
-                        <span className="inline-flex items-center gap-1.5 text-[13px] font-medium tabular-nums text-[#6d593e]">
+                        <span className={`inline-flex min-w-[58px] items-center justify-end gap-1.5 text-[13px] font-semibold tabular-nums ${activeHere ? 'text-[#b85a14]' : 'text-[#6d593e]'}`}>
                           <img alt="" className="h-4 w-5" src="/assets/64ed36d9f5d6730b.svg" />
-                          {q.minutes}m
+                          {timeLabel}
                         </span>
                         <button
                           type="button"
                           disabled={done}
-                          onClick={() => pomo.startQuestSession(q)}
-                          className={`h-8 min-w-[88px] cursor-pointer rounded-lg border px-3.5 text-[13px] font-bold transition-all enabled:hover:-translate-y-0.5 disabled:cursor-default disabled:border-[#cbb794] disabled:bg-[#eadcc2] disabled:text-[#7c6d59] ${
-                            activeHere
+                          onMouseEnter={() => setHoveredQuestId(q.id)}
+                          onMouseLeave={() => setHoveredQuestId((id) => (id === q.id ? null : id))}
+                          onClick={() => {
+                            if (activeHere) {
+                              if (pomo.finished) pomo.openStandalone()
+                              else pomo.toggleRunning()
+                              return
+                            }
+                            pomo.startQuestSession(q)
+                          }}
+                          className={`h-8 min-w-[96px] cursor-pointer rounded-lg border px-3.5 text-[13px] font-bold transition-all enabled:hover:-translate-y-0.5 disabled:cursor-default disabled:border-[#cbb794] disabled:bg-[#eadcc2] disabled:text-[#7c6d59] ${
+                            runningHere
                               ? 'border-[#2c293e] bg-[#2c293e] text-[#ffd470] enabled:hover:bg-[#383450]'
-                              : 'border-[#9d6719] bg-[#ffb545] text-[#3d260b] enabled:hover:bg-[#ffc161]'
+                              : pausedHere
+                                ? 'border-[#c9831e] bg-[#fff0bf] text-[#8a4e0b] enabled:hover:bg-[#ffe89a]'
+                                : 'border-[#9d6719] bg-[#ffb545] text-[#3d260b] enabled:hover:bg-[#ffc161]'
                           }`}
+                          title={
+                            runningHere
+                              ? 'Click to pause'
+                              : pausedHere
+                                ? 'Click to resume'
+                                : undefined
+                          }
                         >
-                          {done ? 'Done ✓' : activeHere ? 'Running' : 'Start'}
+                          {buttonLabel}
                         </button>
                       </div>
                     </div>

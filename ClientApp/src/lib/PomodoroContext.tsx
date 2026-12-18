@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { grantExp, log, useApp } from './AppContext'
 import { today } from './db'
+import { calcRemainingSeconds, timerStorageKey } from './usePersistentTimer'
 
 export type PomodoroPhase = 'focus' | 'short' | 'long'
 
@@ -51,9 +52,24 @@ export const PHASE_META: Record<
   },
 }
 
+export const DEMO_SECONDS = 15
+
+export function expForFocusSeconds(totalSeconds: number) {
+  const mins = totalSeconds / 60
+  if (mins <= 1) return 1 // demo / very short test session
+  if (mins < 20) return 2 // 15m
+  if (mins < 35) return 5 // 25m
+  if (mins < 48) return 7 // 45m
+  return 10 // 50m+
+}
+
 export function playPomodoroChime(phase: PomodoroPhase) {
   try {
-    const ctx = new AudioContext()
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioCtx) return
+    const ctx = new AudioCtx()
     const notes = phase === 'focus' ? [523.25, 659.25, 783.99] : [440, 587.33]
     notes.forEach((freq, i) => {
       const o = ctx.createOscillator()
@@ -99,16 +115,18 @@ interface PomodoroCtx {
   autoFocus: boolean
   session: PomodoroSessionMeta
   subtasks: PomodoroSubtask[]
+  focusExpReward: number
   openStandalone: () => void
   startQuestSession: (q: { id: string; title: string; subject: string; minutes: number }) => void
   closeModal: () => void
-  switchPhase: (next: PomodoroPhase, autoRun: boolean, overrideMinutes?: number) => void
+  switchPhase: (next: PomodoroPhase, autoRun: boolean, overrideSeconds?: number) => void
   takeBreakNow: (kind?: 'short' | 'long') => void
   toggleRunning: () => void
   resetCurrent: () => void
   skipPhase: () => void
   adjustMinutes: (deltaMin: number) => void
   applyPreset: (mins: number) => void
+  applyDemo: (seconds?: number) => void
   setTargetRounds: (rounds: number | null) => void
   setTaskTitle: (title: string) => void
   setSoundOn: (v: boolean) => void
@@ -128,6 +146,14 @@ const DEFAULT_SESSION: PomodoroSessionMeta = {
   isQuest: false,
 }
 
+function clearStoredTimer(accountId: string | null | undefined) {
+  try {
+    localStorage.removeItem(timerStorageKey(accountId))
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 const PomodoroContext = createContext<PomodoroCtx | null>(null)
 
 export function usePomodoro() {
@@ -139,16 +165,28 @@ export function usePomodoro() {
 export function PomodoroProvider({ children }: { children: ReactNode }) {
   const { account, data, update, toast } = useApp()
   const st = data?.settings
+  const accountId = account?.id ?? null
+
+  // Clear any persisted timer state from a previous session. Current spec requires reset on refresh/close.
+  const clearedLegacyPersistRef = useRef(false)
+  if (!clearedLegacyPersistRef.current) {
+    clearedLegacyPersistRef.current = true
+    clearStoredTimer(accountId)
+  }
+
+  const initialFocus = Math.max(1, st?.focusMinutes ?? 25)
+  const initialShort = Math.max(1, st?.shortBreak ?? 5)
+  const initialLong = Math.max(1, st?.longBreak ?? 15)
 
   const [isOpen, setIsOpen] = useState(false)
   const [phase, setPhase] = useState<PomodoroPhase>('focus')
   const [durations, setDurations] = useState<Record<PomodoroPhase, number>>({
-    focus: st?.focusMinutes ?? 25,
-    short: st?.shortBreak ?? 5,
-    long: st?.longBreak ?? 15,
+    focus: initialFocus,
+    short: initialShort,
+    long: initialLong,
   })
-  const [totalSec, setTotalSec] = useState(() => (st?.focusMinutes ?? 25) * 60)
-  const [left, setLeft] = useState(() => (st?.focusMinutes ?? 25) * 60)
+  const [totalSec, setTotalSec] = useState(() => initialFocus * 60)
+  const [left, setLeft] = useState(() => initialFocus * 60)
   const [running, setRunning] = useState(false)
   const [finished, setFinished] = useState(false)
   const [claimed, setClaimed] = useState(false)
@@ -162,8 +200,9 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<PomodoroSessionMeta>(DEFAULT_SESSION)
   const [subtasks, setSubtasks] = useState<PomodoroSubtask[]>([])
 
-  const endAt = useRef(Date.now() + 25 * 60 * 1000)
+  const endAt = useRef(Date.now() + initialFocus * 60 * 1000)
   const doneRef = useRef(false)
+  const sessionInstanceRef = useRef(0)
   const baseTitleRef = useRef<string | null>(null)
   const phaseRef = useRef(phase)
   phaseRef.current = phase
@@ -183,8 +222,78 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   totalSecRef.current = totalSec
   const settingsRef = useRef(st)
   settingsRef.current = st
+  const leftRef = useRef(left)
+  leftRef.current = left
+  const runningRef = useRef(running)
+  runningRef.current = running
+  const finishedRef = useRef(finished)
+  finishedRef.current = finished
+  const accountIdRef = useRef(accountId)
+  accountIdRef.current = accountId
+  const lastAwardedKeyRef = useRef<string | null>(null)
+  const focusedMinsTotalRef = useRef(focusedMinsTotal)
+  focusedMinsTotalRef.current = focusedMinsTotal
+  const subtasksRef = useRef(subtasks)
+  subtasksRef.current = subtasks
 
-  // Keep default durations synced from Settings when timer is completely idle
+  const beginNewSessionInstance = useCallback(() => {
+    sessionInstanceRef.current += 1
+  }, [])
+
+  const makeAwardKey = useCallback(
+    (curSession: PomodoroSessionMeta, phaseName: PomodoroPhase, totalSeconds: number, round: number) =>
+      [
+        accountIdRef.current ?? 'anon',
+        sessionInstanceRef.current,
+        curSession.id,
+        phaseName,
+        totalSeconds,
+        round,
+      ].join(':'),
+    [],
+  )
+
+  const awardSessionExp = useCallback(
+    (focusedSeconds: number, awardKey: string) => {
+      if (lastAwardedKeyRef.current === awardKey) return false
+      const curSession = sessionRef.current
+      const expGain = expForFocusSeconds(focusedSeconds)
+      const focusedMinutes = Math.max(1, Math.round(focusedSeconds / 60))
+      update((d) => {
+        if (curSession.isQuest && curSession.questId) {
+          if (d.questsDone.date !== today()) d.questsDone = { date: today(), ids: [] }
+          if (!d.questsDone.ids.includes(curSession.questId)) d.questsDone.ids.push(curSession.questId)
+          grantExp(d, expGain, `Daily Quest: ${curSession.title}`)
+          log(d, `Finished Daily Quest “${curSession.title}” (${focusedMinutes}m, +${expGain} EXP)`, 'quest')
+        } else {
+          const cleanTitle = curSession.title.trim() || 'Focused Study Session'
+          grantExp(d, expGain, `Pomodoro: ${cleanTitle}`)
+          log(d, `Completed Pomodoro “${cleanTitle}” (${focusedMinutes}m, +${expGain} EXP)`, 'quest')
+        }
+      })
+      lastAwardedKeyRef.current = awardKey
+      toast(
+        curSession.isQuest
+          ? `Daily Quest complete! +${expGain} EXP earned`
+          : `Pomodoro complete! +${expGain} EXP earned`,
+      )
+      const curSettings = settingsRef.current
+      if (
+        curSettings?.desktopNotifications &&
+        curSettings.notifyQuests &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        new Notification(curSession.isQuest ? 'Daily Quest complete' : 'Pomodoro complete', {
+          body: `${curSession.title} · +${expGain} EXP`,
+        })
+      }
+      return true
+    },
+    [toast, update],
+  )
+
   const isIdle = !running && !finished && left === totalSec && phase === 'focus' && !session.isQuest && currentRound === 1
   useEffect(() => {
     if (!st || !isIdle) return
@@ -198,7 +307,12 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     setAutoBreaks(st.autoStartBreaks)
   }, [st?.focusMinutes, st?.shortBreak, st?.longBreak, st?.timerSound, st?.autoStartBreaks, isIdle, st])
 
-  // Stop and reset timer cleanly on sign out
+  useEffect(() => {
+    if (!st) return
+    setSoundOn(st.timerSound)
+    setAutoBreaks(st.autoStartBreaks)
+  }, [st?.timerSound, st?.autoStartBreaks, st])
+
   useEffect(() => {
     if (account) return
     setIsOpen(false)
@@ -214,60 +328,26 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     setTotalSec(25 * 60)
     setLeft(25 * 60)
     doneRef.current = false
+    lastAwardedKeyRef.current = null
+    clearStoredTimer(null)
   }, [account])
 
-  const awardSessionExp = useCallback(
-    (focusedMinutes: number) => {
-      const curSession = sessionRef.current
-      const curSettings = settingsRef.current
-      if (!curSettings) return
-      const expGain = curSettings.questExp
-      update((d) => {
-        if (curSession.isQuest && curSession.questId) {
-          if (d.questsDone.date !== today()) d.questsDone = { date: today(), ids: [] }
-          if (!d.questsDone.ids.includes(curSession.questId)) d.questsDone.ids.push(curSession.questId)
-          grantExp(d, d.settings.questExp, `Daily Quest: ${curSession.title}`)
-          log(d, `Finished Daily Quest “${curSession.title}” (${focusedMinutes}m, +${d.settings.questExp} EXP)`, 'quest')
-        } else {
-          const cleanTitle = curSession.title.trim() || 'Focused Study Session'
-          grantExp(d, d.settings.questExp, `Pomodoro: ${cleanTitle}`)
-          log(d, `Completed Pomodoro “${cleanTitle}” (${focusedMinutes}m, +${d.settings.questExp} EXP)`, 'quest')
-        }
-      })
-      toast(
-        curSession.isQuest
-          ? `Daily Quest complete! +${expGain} EXP earned`
-          : `Pomodoro complete! +${expGain} EXP earned`,
-      )
-      if (
-        curSettings.desktopNotifications &&
-        curSettings.notifyQuests &&
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        Notification.permission === 'granted'
-      ) {
-        new Notification(curSession.isQuest ? 'Daily Quest complete' : 'Pomodoro complete', {
-          body: `${curSession.title} · +${expGain} EXP`,
-        })
-      }
+  const switchPhase = useCallback(
+    (next: PomodoroPhase, autoRun: boolean, overrideSeconds?: number) => {
+      const secs = Math.max(1, Math.round(overrideSeconds ?? durationsRef.current[next] * 60))
+      beginNewSessionInstance()
+      doneRef.current = false
+      setPhase(next)
+      setTotalSec(secs)
+      setLeft(secs)
+      setFinished(false)
+      if (!sessionRef.current.isQuest && next === 'focus') setClaimed(false)
+      setRunning(autoRun)
+      endAt.current = Date.now() + secs * 1000
     },
-    [toast, update],
+    [beginNewSessionInstance],
   )
 
-  const switchPhase = useCallback((next: PomodoroPhase, autoRun: boolean, overrideMinutes?: number) => {
-    const mins = Math.max(1, overrideMinutes ?? durationsRef.current[next])
-    const secs = mins * 60
-    doneRef.current = false
-    setPhase(next)
-    setTotalSec(secs)
-    setLeft(secs)
-    setFinished(false)
-    if (!sessionRef.current.isQuest && next === 'focus') setClaimed(false)
-    setRunning(autoRun)
-    endAt.current = Date.now() + secs * 1000
-  }, [])
-
-  // Advance cleanly from a Break (short or long) to the next Pomodoro round
   const advanceAfterBreak = useCallback(
     (autoRun: boolean) => {
       const target = targetRoundsRef.current
@@ -284,12 +364,14 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     [switchPhase, toast],
   )
 
-  // Background countdown tick — runs seamlessly across ALL pages even when modal is closed
+  // No restore-on-refresh behavior by design (active running refresh/close warns and resets).
+
+  // Background countdown tick (end-time based so refresh/time drift doesn't break it)
   useEffect(() => {
     if (!running || finished) return
     endAt.current = Date.now() + left * 1000
     const t = window.setInterval(() => {
-      const l = Math.max(0, Math.round((endAt.current - Date.now()) / 1000))
+      const l = calcRemainingSeconds(endAt.current)
       setLeft(l)
       if (l === 0 && !doneRef.current) {
         doneRef.current = true
@@ -305,9 +387,10 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
           setFocusedMinsTotal((m) => m + completedMins)
 
           const autoCheck = settingsRef.current?.autoCheckQuests ?? true
-          if (autoCheck && !claimedRef.current) {
+          const awardKey = makeAwardKey(sessionRef.current, curPhase, totalSecRef.current, currentRoundRef.current)
+          if (autoCheck && !claimedRef.current && lastAwardedKeyRef.current !== awardKey) {
             setClaimed(true)
-            awardSessionExp(completedMins)
+            awardSessionExp(totalSecRef.current, awardKey)
           }
 
           if (autoBreaks) {
@@ -324,10 +407,26 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     }, 250)
     return () => window.clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, finished, soundOn, autoBreaks, autoFocus, awardSessionExp, switchPhase, advanceAfterBreak, toast])
+  }, [running, finished, soundOn, autoBreaks, autoFocus, awardSessionExp, switchPhase, advanceAfterBreak, toast, makeAwardKey])
 
-  // Keep browser tab title updated whenever Pomodoro is running or modal is open
-  const hasActiveSession = running || finished || left < totalSec || phase !== 'focus' || currentRound > 1
+  // Warn before unload only while actively running.
+  // Refreshing/closing resets the timer (no resume persistence), per product requirement.
+  useEffect(() => {
+    if (!running) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      clearStoredTimer(accountIdRef.current)
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      clearStoredTimer(accountIdRef.current)
+    }
+  }, [running])
+
+  // Keep browser tab title updated whenever timer is active or modal is open
+  const hasActiveSession = running || finished || left < totalSec || phase !== 'focus' || currentRound > 1 || session.isQuest
   useEffect(() => {
     if (typeof document === 'undefined') return
     if (hasActiveSession || isOpen) {
@@ -350,15 +449,15 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     },
     [],
   )
-
   const openStandalone = useCallback(() => {
-    if (running || finished || left < totalSec || phase !== 'focus' || currentRound > 1) {
+    if (running || finished || left < totalSec || phase !== 'focus' || currentRound > 1 || session.isQuest) {
       setIsOpen(true)
       return
     }
     const mins = Math.max(1, settingsRef.current?.focusMinutes ?? 25)
     const shortM = Math.max(1, settingsRef.current?.shortBreak ?? 5)
     const longM = Math.max(1, settingsRef.current?.longBreak ?? 15)
+    beginNewSessionInstance()
     setDurations({ focus: mins, short: shortM, long: longM })
     setSession(DEFAULT_SESSION)
     setPhase('focus')
@@ -369,7 +468,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     setClaimed(false)
     doneRef.current = false
     setIsOpen(true)
-  }, [running, finished, left, totalSec, phase, currentRound])
+  }, [running, finished, left, totalSec, phase, currentRound, session.isQuest, beginNewSessionInstance])
 
   const startQuestSession = useCallback(
     (q: { id: string; title: string; subject: string; minutes: number }) => {
@@ -380,7 +479,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       const mins = Math.max(1, q.minutes)
       const shortM = Math.max(1, settingsRef.current?.shortBreak ?? 5)
       const longM = Math.max(1, settingsRef.current?.longBreak ?? 15)
-      setDurations({ focus: mins, short: shortM, long: longM })
+      beginNewSessionInstance()
+      setDurations((d) => ({ ...d, short: shortM, long: longM }))
       setSession({
         id: q.id,
         questId: q.id,
@@ -399,7 +499,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       endAt.current = Date.now() + mins * 60 * 1000
       setIsOpen(true)
     },
-    [running, left, totalSec],
+    [running, left, totalSec, beginNewSessionInstance],
   )
 
   const closeModal = useCallback(() => setIsOpen(false), [])
@@ -421,19 +521,24 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
         advanceAfterBreak(true)
       }
     } else {
-      setRunning((r) => !r)
+      setRunning((r) => {
+        const next = !r
+        if (next) endAt.current = Date.now() + leftRef.current * 1000
+        return next
+      })
     }
   }, [finished, switchPhase, advanceAfterBreak])
 
   const resetCurrent = useCallback(() => {
-    const secs = Math.max(60, durationsRef.current[phaseRef.current] * 60)
+    const secs = Math.max(1, phaseRef.current === 'focus' ? totalSecRef.current : durationsRef.current[phaseRef.current] * 60)
+    beginNewSessionInstance()
     doneRef.current = false
     setTotalSec(secs)
     setLeft(secs)
     setFinished(false)
     setRunning(false)
     endAt.current = Date.now() + secs * 1000
-  }, [])
+  }, [beginNewSessionInstance])
 
   // Skip cleanly advances: Focus -> Short/Long Break; Short/Long Break -> Next Round Focus
   const skipPhase = useCallback(() => {
@@ -445,29 +550,58 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     }
   }, [autoBreaks, autoFocus, switchPhase, advanceAfterBreak])
 
-  const adjustMinutes = useCallback((deltaMin: number) => {
-    const deltaSec = deltaMin * 60
-    setLeft((cur) => {
-      const next = Math.max(60, Math.min(180 * 60, cur + deltaSec))
-      setTotalSec((tot) => Math.max(tot, next))
-      endAt.current = Date.now() + next * 1000
-      return next
-    })
-    setFinished(false)
-    doneRef.current = false
-  }, [])
+  const adjustMinutes = useCallback(
+    (deltaMin: number) => {
+      const deltaSec = deltaMin * 60
+      beginNewSessionInstance()
+      setLeft((cur) => {
+        const next = Math.max(60, Math.min(180 * 60, cur + deltaSec))
+        setTotalSec((tot) => Math.max(tot, next))
+        endAt.current = Date.now() + next * 1000
+        return next
+      })
+      setFinished(false)
+      doneRef.current = false
+    },
+    [beginNewSessionInstance],
+  )
 
-  const applyPreset = useCallback((mins: number) => {
-    const clean = Math.max(1, Math.min(180, mins))
-    const p = phaseRef.current
-    setDurations((prev) => ({ ...prev, [p]: clean }))
-    const secs = clean * 60
-    doneRef.current = false
-    setTotalSec(secs)
-    setLeft(secs)
-    setFinished(false)
-    endAt.current = Date.now() + secs * 1000
-  }, [])
+  const applyPreset = useCallback(
+    (mins: number) => {
+      const clean = Math.max(1, Math.min(180, mins))
+      const p = phaseRef.current
+      beginNewSessionInstance()
+      setDurations((prev) => ({ ...prev, [p]: clean }))
+      const secs = clean * 60
+      doneRef.current = false
+      setTotalSec(secs)
+      setLeft(secs)
+      setFinished(false)
+      setRunning(false)
+      endAt.current = Date.now() + secs * 1000
+    },
+    [beginNewSessionInstance],
+  )
+
+  const applyDemo = useCallback(
+    (seconds = DEMO_SECONDS) => {
+      const secs = Math.max(5, Math.min(60, Math.round(seconds)))
+      beginNewSessionInstance()
+      doneRef.current = false
+      // Demo is a standalone focus session: it does not change the saved focus preset
+      // and does not accidentally complete a daily quest.
+      setSession(DEFAULT_SESSION)
+      setPhase('focus')
+      setCurrentRound(1)
+      setTotalSec(secs)
+      setLeft(secs)
+      setFinished(false)
+      setClaimed(false)
+      setRunning(false)
+      endAt.current = Date.now() + secs * 1000
+    },
+    [beginNewSessionInstance],
+  )
 
   const setTargetRounds = useCallback((rounds: number | null) => {
     if (rounds === null) {
@@ -499,11 +633,18 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
 
   const claimReward = useCallback(() => {
     if (claimedRef.current) return
+    const awardKey = makeAwardKey(sessionRef.current, phaseRef.current, totalSecRef.current, currentRoundRef.current)
+    if (lastAwardedKeyRef.current === awardKey) {
+      setClaimed(true)
+      return
+    }
     setClaimed(true)
-    awardSessionExp(Math.max(1, Math.round(totalSecRef.current / 60)))
-  }, [awardSessionExp])
+    awardSessionExp(totalSecRef.current, awardKey)
+  }, [awardSessionExp, makeAwardKey])
 
   const testChime = useCallback(() => playPomodoroChime(phaseRef.current), [])
+
+  const focusExpReward = expForFocusSeconds(phase === 'focus' ? totalSec : durations.focus * 60)
 
   const value = useMemo<PomodoroCtx>(
     () => ({
@@ -525,6 +666,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       autoFocus,
       session,
       subtasks,
+      focusExpReward,
       openStandalone,
       startQuestSession,
       closeModal,
@@ -535,6 +677,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       skipPhase,
       adjustMinutes,
       applyPreset,
+      applyDemo,
       setTargetRounds,
       setTaskTitle,
       setSoundOn,
@@ -565,6 +708,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       autoFocus,
       session,
       subtasks,
+      focusExpReward,
       openStandalone,
       startQuestSession,
       closeModal,
@@ -575,6 +719,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       skipPhase,
       adjustMinutes,
       applyPreset,
+      applyDemo,
       setTargetRounds,
       setTaskTitle,
       setSoundOn,

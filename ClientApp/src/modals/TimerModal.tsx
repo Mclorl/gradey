@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Btn, Check, Dialog, Toggle } from '../components/ui'
-import { useApp } from '../lib/AppContext'
 import { PHASE_META, usePomodoro, type PomodoroPhase } from '../lib/PomodoroContext'
 
 const DIAL_TICKS = Array.from({ length: 12 }, (_, i) => i * 30)
 
 export default function TimerModal() {
-  const { data } = useApp()
   const p = usePomodoro()
   const [subDraft, setSubDraft] = useState('')
 
@@ -30,7 +28,6 @@ export default function TimerModal() {
   if (!p.isOpen) return null
 
   const meta = PHASE_META[p.phase]
-  const exp = data?.settings.questExp ?? 2
   const mm = String(Math.floor(p.left / 60)).padStart(2, '0')
   const ss = String(p.left % 60).padStart(2, '0')
   const pct = p.totalSec > 0 ? Math.min(1, Math.max(0, 1 - p.left / p.totalSec)) : 0
@@ -51,7 +48,7 @@ export default function TimerModal() {
   const statusText = p.finished
     ? p.phase === 'focus'
       ? p.claimed
-        ? `+${exp} EXP added`
+        ? `+${p.focusExpReward} XP added`
         : 'Session complete'
       : 'Break complete'
     : p.running
@@ -113,6 +110,12 @@ export default function TimerModal() {
               aria-label="Session task"
               className="mt-3 w-full rounded-xl border border-[#e3cfa9] bg-white px-3.5 py-2 text-[13.5px] font-medium text-[#2c293e] outline-none transition-all placeholder:text-[#9c8a70] focus:border-[#c88d32] focus:ring-3 focus:ring-[#ffb545]/25"
             />
+          )}
+
+          {p.running && (
+            <div className="mt-3 w-full rounded-xl border border-[#e7c98f] bg-[#fff8e3] px-3.5 py-2.5 text-[12.5px] font-medium text-[#7a5520]">
+              Timer is active — refreshing or closing this tab will reset your progress.
+            </div>
           )}
 
           {/* Crafted circular clock dial */}
@@ -240,7 +243,7 @@ export default function TimerModal() {
                 <>
                   <span className="text-[13px] font-semibold text-[#2c293e]">Focus block complete</span>
                   <Btn v="emerald" className="!py-1.5 !text-[12.5px]" onClick={p.claimReward}>
-                    Claim +{exp} EXP
+                    Claim +{p.focusExpReward} XP
                   </Btn>
                 </>
               ) : p.phase === 'focus' ? (
@@ -334,24 +337,48 @@ export default function TimerModal() {
           <div>
             <div className="flex items-center justify-between">
               <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#8a6a35]">{meta.label} duration</p>
-              <span className="text-[12px] font-semibold tabular-nums text-[#6b563c]">{p.durations[p.phase]} min</span>
+              <span className="text-[12px] font-semibold tabular-nums text-[#6b563c]">
+                {p.phase === 'focus' && p.totalSec < 60 ? `${p.totalSec}s` : `${p.durations[p.phase]} min`}
+              </span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {meta.presets.map((m) => (
+              {meta.presets.map((m) => {
+                const active = p.durations[p.phase] === m && (p.phase !== 'focus' || p.totalSec >= 60)
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => p.applyPreset(m)}
+                    className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[12.5px] font-semibold tabular-nums transition-colors ${
+                      active
+                        ? 'border-[#2c293e] bg-[#2c293e] text-[#fffbf2]'
+                        : 'border-[#e0cca5] bg-white text-[#5e4d37] hover:bg-[#f7eedb]'
+                    }`}
+                  >
+                    {m}m
+                  </button>
+                )
+              })}
+              {p.phase === 'focus' && (
                 <button
-                  key={m}
                   type="button"
-                  onClick={() => p.applyPreset(m)}
-                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[12.5px] font-semibold tabular-nums transition-colors ${
-                    p.durations[p.phase] === m
+                  onClick={() => p.applyDemo(15)}
+                  className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[12.5px] font-semibold transition-colors ${
+                    p.totalSec === 15
                       ? 'border-[#2c293e] bg-[#2c293e] text-[#fffbf2]'
-                      : 'border-[#e0cca5] bg-white text-[#5e4d37] hover:bg-[#f7eedb]'
+                      : 'border-[#d8b77a] bg-[#fff8e7] text-[#8a5a10] hover:bg-[#f7eedb]'
                   }`}
+                  title="Quick 15-second demo timer for testing completion, sound, and XP"
                 >
-                  {m}m
+                  Demo (15s)
                 </button>
-              ))}
+              )}
             </div>
+            {p.phase === 'focus' && (
+              <p className="mt-1.5 text-[11px] text-[#7c6a50]">
+                Reward for this focus length: <span className="font-semibold text-[#6b563c]">+{p.focusExpReward} XP</span>
+              </p>
+            )}
           </div>
 
           {/* Rounds editor + Infinite toggle */}
@@ -434,6 +461,11 @@ export default function TimerModal() {
               </div>
               <Toggle label="Sound chime" on={p.soundOn} onChange={p.setSoundOn} />
             </div>
+            {p.running && (
+              <p className="text-[11px] leading-snug text-[#9a5a12]">
+                Leaving or refreshing now will reset this active timer.
+              </p>
+            )}
           </div>
 
           <div className="h-px bg-[#ead8b4]" />
