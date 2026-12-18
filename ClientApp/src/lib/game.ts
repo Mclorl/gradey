@@ -1,11 +1,49 @@
 import { LEVELS, type Level } from '../data/levels'
-import { dayKey, today, uid } from './db'
+import { dayKey, getUserTimeZone, today, uid } from './db'
 import type { Category, Settings, Subject, Todo, Track, TrackLevel, UserData } from './types'
 
 export const EXP_PER_LEVEL = 10
 export const LEVEL_EXP = 4
 export const FINAL_EXP = 7
+/** Number of visual map slots. Tracks may contain more than this many milestones. */
 export const MAX_LEVELS = LEVELS.length
+/** Users may keep adding milestones after the 11th task; XP stops after 11/day. */
+export const MAX_TRACK_LEVELS = 30
+export const JOURNEY_DAILY_XP_TASK_LIMIT = 11
+
+export interface JourneyFileInput {
+  name: string
+  /** Optional human-friendly name used for milestone titles. */
+  label?: string
+}
+
+/** Prefer the user-supplied display name; fall back to a cleaned file name. */
+export const fileDisplayName = (file: JourneyFileInput) => {
+  const clean = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim()
+  return (file.label ?? '').trim() || clean || 'Study material'
+}
+
+/** Journey XP is capped per day, but every milestone can still be completed. */
+export function journeyXpForCompletion(d: UserData, amount: number): number {
+  const key = today()
+  const completedToday = d.tracks.reduce(
+    (n, t) =>
+      n + t.levels.filter((l) => l.done && l.completedAt && dayKey(new Date(l.completedAt)) === key).length,
+    0,
+  )
+  // The current milestone is already marked done, so 11 completed today still
+  // earns XP; the 12th (and later) milestone only advances the journey.
+  return completedToday <= JOURNEY_DAILY_XP_TASK_LIMIT ? amount : 0
+}
+
+/** Calendar-day difference from today in the user's selected IANA time zone. */
+export function daysUntil(deadline: string): number {
+  const zone = getUserTimeZone()
+  const value = /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : dayKey(new Date(deadline), zone)
+  const a = Date.parse(`${today(zone)}T00:00:00Z`)
+  const b = Date.parse(`${value}T00:00:00Z`)
+  return Math.round((b - a) / 86400000)
+}
 
 export function stats(exp: number) {
   const level = Math.floor(exp / EXP_PER_LEVEL)
@@ -119,7 +157,6 @@ export function suggestions(d: UserData): Suggestion[] {
   const st = d.settings
   if (!st.smartSuggestions) return []
   const out: Suggestion[] = []
-  const now = new Date(today())
   for (const s of d.subjects) {
     const g = subjectGrade(s)
     const target = s.goal ?? st.targetGoal
@@ -165,7 +202,7 @@ export function suggestions(d: UserData): Suggestion[] {
   if (st.suggestUpcoming) {
     for (const t of d.todos) {
       if (t.done) continue
-      const days = Math.round((new Date(t.deadline).getTime() - now.getTime()) / 86400000)
+      const days = daysUntil(t.deadline)
       if (days < 0 || days > 7) continue
       const sub = d.subjects.find((s) => s.id === t.subjectId)
       out.push({
@@ -247,19 +284,22 @@ export const DEFAULT_LEVELS = 7
 export function generateTrack(
   subject: Subject,
   topic: string,
-  files: { name: string }[],
+  files: JourneyFileInput[],
   count = DEFAULT_LEVELS,
   takenMaps: number[] = [],
 ): Track {
   const t = topic.trim() || subject.name
   const levels: TrackLevel[] = []
-  const regular = Math.min(Math.max(count, 2), MAX_LEVELS) - 1
+  const regular = Math.min(Math.max(count, 2), MAX_TRACK_LEVELS) - 1
   const fileLevels = files
     .slice(0, Math.max(0, regular - 2))
-    .map((f) => ({
-      title: `Study: ${f.name.replace(/\.[^.]+$/, '')}`,
-      task: `Read through ${f.name} and submit 3 key takeaways from the lesson`,
-    }))
+    .map((f) => {
+      const label = fileDisplayName(f)
+      return {
+        title: `Study: ${label}`,
+        task: `Read through ${label} and submit 3 key takeaways from the lesson`,
+      }
+    })
   const tpl = TEMPLATES.map(([a, b]) => ({ title: `${t} · ${a}`, task: b }))
   const pool = [tpl[0], ...fileLevels, ...tpl.slice(1)]
   for (let i = 0; i < regular; i++) {
@@ -284,11 +324,34 @@ export function generateTrack(
   }
 }
 
+/**
+ * Renaming a track topic (or its subject title) must also rename the
+ * generated milestone titles that were derived from the old name.
+ */
+export function renameTrack(track: Track, nextTopic: string, nextTitle?: string) {
+  const oldTopic = track.topic
+  const topic = nextTopic.trim()
+  if (topic && topic !== oldTopic) {
+    for (const level of track.levels) {
+      if (level.title.startsWith(`${oldTopic} · `)) {
+        level.title = `${topic} · ${level.title.slice(oldTopic.length + 3)}`
+      } else if (level.title === `${oldTopic} Mastery Check`) {
+        level.title = `${topic} Mastery Check`
+      }
+    }
+    track.topic = topic
+  }
+  const title = nextTitle?.trim()
+  if (title && title !== track.title) track.title = title
+}
+
 export function trackToLevels(track: Track): Level[] {
   const n = track.levels.length
   return track.levels.map((tl, i) => {
     const final = i === n - 1
-    const slot = final ? LEVELS[LEVELS.length - 1] : LEVELS[i]
+    // Tracks may have more milestones than visual map slots; cycle the art,
+    // reserving the castle slot for the final mastery check.
+    const slot = final ? LEVELS[LEVELS.length - 1] : LEVELS[i % (LEVELS.length - 1)]
     return {
       ...slot,
       id: i + 1,
@@ -305,11 +368,13 @@ export function trackToLevels(track: Track): Level[] {
 
 export function streak(heatmap: Record<string, number>) {
   let n = 0
-  const d = new Date()
-  if (!heatmap[dayKey(d)]) d.setDate(d.getDate() - 1)
-  while (heatmap[dayKey(d)]) {
+  // Walk 24h steps and let dayKey format in the selected IANA zone, so a
+  // streak resets at the user's midnight rather than the browser's.
+  let cursor = Date.now()
+  if (!heatmap[dayKey(new Date(cursor))]) cursor -= 86400000
+  while (heatmap[dayKey(new Date(cursor))]) {
     n++
-    d.setDate(d.getDate() - 1)
+    cursor -= 86400000
   }
   return n
 }

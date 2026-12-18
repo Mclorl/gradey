@@ -1,14 +1,20 @@
 @inject ViteAssetService ViteAssets
+@inject JsonLocalizationService Localizer
 @{
     var title = ViewData["Title"] as string ?? "Gradey";
     var viteEntry = ViteAssets.GetEntry("src/main.jsx");
+    var language = Localizer.Language(Context);
 }
 <!DOCTYPE html>
-<html lang="en">
+<html lang="@language" data-lang="@language">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@title</title>
+    <script>
+        window.__GRADEY_LANG__ = "@language";
+        window.__GRADEY_TRANSLATIONS__ = @Html.Raw(Localizer.TranslationsJson(language));
+    </script>
     <link rel="icon" type="image/png" href="~/images/brand/gradey-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -46,7 +52,7 @@
     else
     {
         <div style="padding:2rem;font-family:Inter,sans-serif;color:#272537;">
-            <strong>Frontend bundle not built yet.</strong> Run <code>npm --prefix ClientApp run build</code>.
+            <strong>@Localizer.T("Frontend bundle not built yet.", language)</strong> <code>npm --prefix ClientApp run build</code>.
         </div>
     }
 

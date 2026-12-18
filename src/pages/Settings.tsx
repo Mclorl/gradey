@@ -3,6 +3,7 @@ import { Btn, Check, Dialog } from '../components/ui'
 import { useUser } from '../lib/AppContext'
 import { changePassword, deleteAccount, uid, updateAccount } from '../lib/db'
 import { formatGrade, subjectGrade, weightsTotal } from '../lib/game'
+import { normalizeLanguage, SUPPORTED_LANGUAGES, useTranslation } from '../lib/i18n'
 import type { Settings as S } from '../lib/types'
 
 type Section = 'account' | 'general' | 'academic' | 'pomodoro' | 'quests' | 'cosmetic'
@@ -125,6 +126,7 @@ const OptCheck = ({ on, onChange, label }: { on: boolean; onChange: (v: boolean)
 
 export default function Settings() {
   const { data, update } = useUser()
+  const { setLanguage } = useTranslation()
   const [section, setSection] = useState<Section>('general')
   const st = data.settings
   const set = <K extends keyof S>(k: K, v: S[K]) => update((d) => void (d.settings[k] = v))
@@ -188,13 +190,23 @@ export default function Settings() {
                     />
                   </Row>
                   <Row label="Email Notification" desc="Receive Email notification whenever your  grades requires your attention">
-                    <Toggle label="Email Notification" on={st.emailNotifications} onChange={(v) => set('emailNotifications', v)} />
+                    <span className="rounded-full bg-[#f0e3c6] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#84561b]">Coming Soon</span>
+                    <Toggle label="Email Notification" on={false} onChange={() => undefined} />
                   </Row>
                 </Group>
 
                 <Group title="Language & Region">
                   <Row label="Language" desc="Choose your preferred language format">
-                    <Select label="Language" w={247} value={st.language} onChange={(v) => set('language', v)} options={['English', 'Filipino', 'Español'].map((l) => ({ value: l, label: l }))} />
+                    <Select
+                      label="Language"
+                      w={247}
+                      value={normalizeLanguage(st.language)}
+                      onChange={(v) => {
+                        set('language', v)
+                        setLanguage(normalizeLanguage(v))
+                      }}
+                      options={SUPPORTED_LANGUAGES.map((l) => ({ value: l.value, label: l.label }))}
+                    />
                   </Row>
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
@@ -208,7 +220,7 @@ export default function Settings() {
                           label="Time zone"
                           value={st.timeZone}
                           onChange={(v) => set('timeZone', v)}
-                          options={Array.from(new Set([st.timeZone, 'UTC', 'Asia/Manila', 'Asia/Singapore', 'Asia/Tokyo', 'Europe/London', 'America/New_York', 'America/Los_Angeles'])).map((z) => ({ value: z, label: z.split('/').pop()!.replace('_', ' ') }))}
+                          options={Array.from(new Set([st.timeZone || 'Asia/Manila', 'UTC', 'Asia/Manila', 'Asia/Singapore', 'Asia/Tokyo', 'Europe/London', 'America/New_York', 'America/Los_Angeles'])).map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
                         />
                       </label>
                       <label className="flex flex-col gap-[3px]">

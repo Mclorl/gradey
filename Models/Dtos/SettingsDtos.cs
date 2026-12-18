@@ -17,6 +17,23 @@ public class SaveSettingsRequest
 
     [Required]
     public JsonElement Settings { get; set; }
+
+    // Explicit preference columns. Values may also arrive inside Settings;
+    // the controller validates and normalizes both sources.
+    [MaxLength(10)]
+    public string? Language { get; set; }
+
+    [MaxLength(64)]
+    public string? TimeZone { get; set; }
+
+    public bool? StreakReminders { get; set; }
+    public bool? NotifyDeadline { get; set; }
+    public bool? NotifyExam { get; set; }
+    public bool? NotifyAchievements { get; set; }
+    public bool? NotifyLowGrade { get; set; }
+    public bool? NotifyQuests { get; set; }
+    public bool? AutoCalc { get; set; }
+    public bool? EmailNotifications { get; set; }
 }
 
 public class ChangePasswordRequest

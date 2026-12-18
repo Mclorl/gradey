@@ -109,6 +109,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', on)
   }, [refresh])
 
+  // Deadline / streak / quest day keys follow the time zone chosen in Settings.
+  const savedTimeZone = data?.settings.timeZone
+  useEffect(() => {
+    if (savedTimeZone) db.setUserTimeZone(savedTimeZone)
+  }, [savedTimeZone])
+
   const update = useCallback(
     (fn: Mutator) => {
       if (!accountId || !dataRef.current) return

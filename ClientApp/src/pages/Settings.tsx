@@ -1,9 +1,26 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Btn, Check, Dialog, Input, Select, Toggle } from '../components/ui'
 import { useUser } from '../lib/AppContext'
-import { changePassword, deleteAccount, uid, updateAccount } from '../lib/db'
+import { changePassword, deleteAccount, setUserTimeZone, uid, updateAccount } from '../lib/db'
 import { formatGrade, overallAverage, subjectGrade, weightsTotal } from '../lib/game'
+import { normalizeLanguage, SUPPORTED_LANGUAGES, useTranslation } from '../lib/i18n'
 import type { Settings as S } from '../lib/types'
+
+/** Standard IANA identifiers; Asia/Manila is the product default. */
+const TIME_ZONES: string[] = (() => {
+  const fallback = [
+    'Asia/Manila', 'UTC', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Seoul', 'Asia/Hong_Kong', 'Asia/Bangkok',
+    'Asia/Jakarta', 'Asia/Kolkata', 'Asia/Dubai', 'Australia/Sydney', 'Europe/London', 'Europe/Paris',
+    'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Pacific/Honolulu',
+  ]
+  try {
+    const intl = Intl as unknown as { supportedValuesOf?: (key: string) => string[] }
+    const zones = intl.supportedValuesOf?.('timeZone')
+    return Array.from(new Set(['Asia/Manila', 'UTC', ...(zones && zones.length ? zones : fallback)])).sort()
+  } catch {
+    return fallback
+  }
+})()
 
 type Section = 'account' | 'general' | 'academic' | 'pomodoro' | 'quests' | 'cosmetic'
 
@@ -118,17 +135,93 @@ const OptCheck = ({ on, onChange, label }: { on: boolean; onChange: (v: boolean)
 )
 
 export default function Settings() {
-  const { data, update, initialSettingsTab } = useUser()
+  const { data, update, initialSettingsTab, account, refresh } = useUser()
+  const { t, setLanguage } = useTranslation()
   const [section, setSection] = useState<Section>(() => mapInitialTab(initialSettingsTab))
+  const [saving, setSaving] = useState(false)
+  const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const st = data.settings
+  const activeLanguage = normalizeLanguage(st.language)
   const set = <K extends keyof S>(k: K, v: S[K]) => update((d) => void (d.settings[k] = v))
   const title = GROUPS.flatMap((g) => g.items).find((i) => i.id === section)!.label
 
+  /** Persist to MySQL (or session in preview mode) and sync this tab immediately. */
+  const save = async () => {
+    setSaving(true)
+    setFeedback(null)
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: data.profile.displayName,
+          usernameHandle: account.username,
+          email: account.email,
+          settings: st,
+          language: activeLanguage,
+          timeZone: st.timeZone,
+          streakReminders: st.streakReminders,
+          notifyDeadline: st.notifyDeadline,
+          notifyExam: st.notifyExam,
+          notifyAchievements: st.notifyAchievements,
+          notifyLowGrade: st.notifyLowGrade,
+          notifyQuests: st.notifyQuests,
+          autoCalc: st.autoCalc,
+          emailNotifications: false,
+        }),
+      })
+      const json = (await res.json().catch(() => null)) as
+        | { success?: boolean; message?: string; language?: string; timeZone?: string }
+        | null
+      if (!res.ok || !json?.success) throw new Error(json?.message || t('Could not save settings.'))
+
+      const language = normalizeLanguage(json.language ?? activeLanguage)
+      const timeZone = json.timeZone ?? st.timeZone
+      setLanguage(language)
+      setUserTimeZone(timeZone)
+      document.cookie = `gradey_lang=${language}; path=/; max-age=31536000; SameSite=Lax`
+      try {
+        localStorage.setItem('gradey:language', language)
+      } catch {
+        /* storage may be unavailable */
+      }
+      update((d) => {
+        d.settings.language = language
+        d.settings.timeZone = timeZone
+        d.settings.emailNotifications = false
+      })
+      refresh()
+      setFeedback({ tone: 'ok', text: t('Settings saved.') })
+      // Reload so _Layout.cshtml, Razor views and every React island re-render
+      // with the new server-resolved dictionary.
+      window.setTimeout(() => window.location.reload(), 600)
+    } catch (e) {
+      setFeedback({ tone: 'error', text: e instanceof Error ? e.message : t('Could not save settings.') })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col gap-6 px-4 pb-16 pt-7 sm:px-8 sm:pt-10">
-      <div>
-        <h1 className="text-[28px] font-extrabold tracking-[-0.025em] text-[#2c293e] sm:text-[32px]">Settings</h1>
-        <p className="mt-1 text-[14.5px] text-[#66563c]">Personalize your account, grading preferences, Pomodoro sessions, and visual effects.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-extrabold tracking-[-0.025em] text-[#2c293e] sm:text-[32px]">{t('Settings')}</h1>
+          <p className="mt-1 text-[14.5px] text-[#66563c]">{t('Personalize your account, grading preferences, Pomodoro sessions, and visual effects.')}</p>
+        </div>
+        <div className="flex items-center gap-3">
+          {feedback && (
+            <p
+              role="status"
+              className={`max-w-[320px] text-[13px] font-semibold ${feedback.tone === 'ok' ? 'text-[#286947]' : 'text-[#b8432e]'}`}
+            >
+              {feedback.text}
+            </p>
+          )}
+          <Btn disabled={saving} onClick={save}>
+            {saving ? t('Saving…') : t('Save changes')}
+          </Btn>
+        </div>
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
@@ -139,7 +232,7 @@ export default function Settings() {
         >
           {GROUPS.map((g) => (
             <div key={g.label} className="flex flex-col gap-1">
-              <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#84561b]">{g.label}</p>
+              <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#84561b]">{t(g.label)}</p>
               <div className="flex flex-wrap gap-1 lg:flex-col">
                 {g.items.map((i) => {
                   const active = section === i.id
@@ -155,7 +248,7 @@ export default function Settings() {
                           : 'text-[#524636] hover:bg-[#ffebb8] hover:text-[#2c293e]'
                       }`}
                     >
-                      {i.label}
+                      {t(i.label)}
                     </button>
                   )
                 })}
@@ -166,7 +259,7 @@ export default function Settings() {
 
         {/* Main Content Area */}
         <main key={section} className="anim-page-in flex min-w-0 flex-col gap-5">
-          <h2 className="text-[22px] font-bold tracking-[-0.02em] text-[#2c293e]">{title}</h2>
+          <h2 className="text-[22px] font-bold tracking-[-0.02em] text-[#2c293e]">{t(title)}</h2>
 
           {section === 'general' && (
             <>
@@ -194,39 +287,40 @@ export default function Settings() {
                     }}
                   />
                 </Row>
-                <Row label="Email notifications" desc="Receive email digests when grades drop below your target">
-                  <Toggle label="Email notifications" on={st.emailNotifications} onChange={(v) => set('emailNotifications', v)} />
+                <Row label={t('Email notifications')} desc={t('Receive email digests when grades drop below your target')}>
+                  <span className="rounded-full bg-[#f0e3c6] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#84561b]">
+                    {t('Coming Soon')}
+                  </span>
+                  <Toggle label={t('Email notifications')} on={false} disabled onChange={() => undefined} />
                 </Row>
               </Group>
 
               <Group title="Language & Region">
-                <Row label="Language" desc="Choose your preferred interface language">
+                <Row label={t('Language')} desc={t('Choose your preferred interface language')}>
                   <Select
-                    ariaLabel="Language"
+                    ariaLabel={t('Language')}
                     className="w-[210px]"
-                    value={st.language}
-                    onChange={(v) => set('language', v)}
-                    options={['English', 'Filipino', 'Español'].map((l) => ({ value: l, label: l }))}
+                    value={activeLanguage}
+                    onChange={(v) => {
+                      set('language', v)
+                      setLanguage(normalizeLanguage(v))
+                    }}
+                    options={SUPPORTED_LANGUAGES.map((l) => ({ value: l.value, label: l.label }))}
                   />
                 </Row>
-                <Row label="Time zone" desc="Used for streaks and daily quest resets">
+                <Row label={t('Time zone')} desc={t('Used for streaks and daily quest resets')}>
                   <Select
-                    ariaLabel="Time zone"
-                    className="w-[210px]"
-                    value={st.timeZone}
-                    onChange={(v) => set('timeZone', v)}
-                    options={Array.from(
-                      new Set([
-                        st.timeZone,
-                        'UTC',
-                        'Asia/Manila',
-                        'Asia/Singapore',
-                        'Asia/Tokyo',
-                        'Europe/London',
-                        'America/New_York',
-                        'America/Los_Angeles',
-                      ]),
-                    ).map((z) => ({ value: z, label: z.split('/').pop()!.replace('_', ' ') }))}
+                    ariaLabel={t('Time zone')}
+                    className="w-[240px]"
+                    value={st.timeZone || 'Asia/Manila'}
+                    onChange={(v) => {
+                      set('timeZone', v)
+                      setUserTimeZone(v)
+                    }}
+                    options={Array.from(new Set([st.timeZone || 'Asia/Manila', ...TIME_ZONES])).map((z) => ({
+                      value: z,
+                      label: z.replace(/_/g, ' '),
+                    }))}
                   />
                 </Row>
                 <Row label="Date format" desc="How deadlines and logs are displayed">
@@ -272,8 +366,8 @@ export default function Settings() {
                     ]}
                   />
                 </Row>
-                <Row label="Auto-calculate subject averages" desc="Update grade averages instantly as scores change">
-                  <Check label="Auto-calculate subject averages" on={st.autoCalc} onChange={(v) => set('autoCalc', v)} />
+                <Row label={t('Auto-calculate subject averages')} desc={t('Update grade averages instantly as scores change')}>
+                  <Check label={t('Auto-calculate subject averages')} on={st.autoCalc} onChange={(v) => set('autoCalc', v)} />
                 </Row>
                 <Row label="Auto-complete Daily Quests" desc="Mark quests done automatically when a Pomodoro finishes">
                   <Check label="Auto-complete Daily Quests" on={st.autoCheckQuests} onChange={(v) => set('autoCheckQuests', v)} />
@@ -365,6 +459,7 @@ const SEMESTER_KEY = '__semester__'
 
 function AcademicPanel() {
   const { data, update, toast } = useUser()
+  const { t } = useTranslation()
   const st = data.settings
   const set = <K extends keyof S>(k: K, v: S[K]) => update((d) => void (d.settings[k] = v))
   const [weightTarget, setWeightTarget] = useState(DEFAULT_KEY)
@@ -404,6 +499,10 @@ function AcademicPanel() {
   const goalSubject = data.subjects.find((s) => s.id === goalTarget)
   const goal = goalSubject ? goalSubject.goal ?? st.targetGoal : st.targetGoal
   const finalGrade = goalSubject ? subjectGrade(goalSubject) : overallAverage(data.subjects)
+  // When automatic calculation is off, grades only refresh on "Calculate".
+  const [calcSnapshot, setCalcSnapshot] = useState<number | null>(null)
+  const shownGrade = st.autoCalc ? finalGrade : calcSnapshot
+  useEffect(() => setCalcSnapshot(null), [goalTarget])
   const subjectOptions = (first: { value: string; label: string }) => [
     first,
     ...data.subjects.map((s) => ({ value: s.id, label: s.code ? `${s.code} · ${s.name}` : s.name })),
@@ -535,8 +634,13 @@ function AcademicPanel() {
             }}
           />
           <span className="rounded-xl bg-[#f7eedb] px-3 py-1.5 text-[13px] font-semibold tabular-nums text-[#2c293e]">
-            Current: {formatGrade(finalGrade, st.gradeSystem)}
+            Current: {formatGrade(shownGrade, st.gradeSystem)}
           </span>
+          {!st.autoCalc && (
+            <Btn v="chip" className="!py-1.5 !text-[12.5px]" onClick={() => setCalcSnapshot(finalGrade)}>
+              {t('Calculate')}
+            </Btn>
+          )}
         </Row>
       </Group>
 

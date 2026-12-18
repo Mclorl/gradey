@@ -32,6 +32,7 @@ react(),
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
+        '@locales': path.resolve(__dirname, './wwwroot/locales'),
       },
     },
     server: {

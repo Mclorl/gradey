@@ -6,6 +6,7 @@ using Gradey.Data;
 using Gradey.Models;
 using Gradey.Models.Dtos;
 using Gradey.Models.ViewModels;
+using Gradey.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -374,6 +375,55 @@ public class AuthController : Controller
             CookieAuthenticationDefaults.AuthenticationScheme,
             principal,
             new AuthenticationProperties { IsPersistent = true });
+
+        await SyncLanguageOnSignInAsync(user);
+    }
+
+    /// <summary>
+    /// Keeps MySQL and the gradey_lang cookie aligned at sign-in:
+    /// a valid cookie wins, otherwise the saved MySQL preference is used.
+    /// </summary>
+    private async Task SyncLanguageOnSignInAsync(User user)
+    {
+        try
+        {
+            var cookie = Request.Cookies[JsonLocalizationService.CookieName];
+            var cookieLanguage = JsonLocalizationService.IsSupported(cookie)
+                ? JsonLocalizationService.Normalize(cookie)
+                : (string?)null;
+
+            var saved = await _db.UserSettings.FirstOrDefaultAsync(s => s.UserId == user.Id);
+            var language = cookieLanguage ?? JsonLocalizationService.Normalize(saved?.Language);
+
+            if (saved is null)
+            {
+                _db.UserSettings.Add(new UserSettings
+                {
+                    UserId = user.Id,
+                    Language = language,
+                    TimeZone = "Asia/Manila",
+                    SettingsJson = "{}",
+                    UpdatedAt = DateTime.UtcNow,
+                });
+                await _db.SaveChangesAsync();
+            }
+            else if (cookieLanguage is not null && saved.Language != cookieLanguage)
+            {
+                saved.Language = cookieLanguage;
+                saved.UpdatedAt = DateTime.UtcNow;
+                await _db.SaveChangesAsync();
+            }
+
+            Response.Cookies.Append(
+                JsonLocalizationService.CookieName,
+                language,
+                JsonLocalizationService.LanguageCookie());
+        }
+        catch (Exception ex)
+        {
+            // Never block sign-in because the preference could not be synced.
+            _logger.LogWarning(ex, "Could not sync language for user {UserId} at sign-in.", user.Id);
+        }
     }
 
     private async Task<bool> CanReachDatabaseFastAsync()

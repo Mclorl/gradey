@@ -5,6 +5,11 @@ import path from 'path';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@locales': path.resolve(__dirname, '../wwwroot/locales'),
+    },
+  },
   base: '/dist/',
   build: {
     outDir: path.resolve(__dirname, '../wwwroot/dist'),

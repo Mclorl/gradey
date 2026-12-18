@@ -152,17 +152,28 @@ export function Select({
   )
 }
 
-export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Toggle({
+  on,
+  onChange,
+  label,
+  disabled = false,
+}: {
+  on: boolean
+  onChange: (v: boolean) => void
+  label: string
+  disabled?: boolean
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!on)}
-      className={`relative h-7 w-12 shrink-0 cursor-pointer rounded-full border-[1.5px] transition-colors duration-200 ${
-        on ? 'border-[#2c293e] bg-[#2c293e]' : 'border-[#cbb691] bg-[#efe4cd]'
-      }`}
+      className={`relative h-7 w-12 shrink-0 rounded-full border-[1.5px] transition-colors duration-200 ${
+        disabled ? 'cursor-not-allowed opacity-45' : 'cursor-pointer'
+      } ${on ? 'border-[#2c293e] bg-[#2c293e]' : 'border-[#cbb691] bg-[#efe4cd]'}`}
     >
       <span
         className={`absolute top-[3px] block size-5 rounded-full shadow-xs transition-all duration-200 ${

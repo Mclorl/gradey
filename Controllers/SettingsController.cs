@@ -2,11 +2,13 @@ using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Gradey.Data;
 using Gradey.Models;
 using Gradey.Models.Dtos;
 using Gradey.Models.ViewModels;
+using Gradey.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -61,6 +63,8 @@ public class SettingsController : Controller
             initialTab = payload.InitialTab,
             dbConnected = payload.DbConnected,
             isAuthenticated = payload.IsAuthenticated,
+            language = payload.Language,
+            timeZone = payload.TimeZone,
         };
 
         var model = new ReactPageViewModel
@@ -92,6 +96,11 @@ public class SettingsController : Controller
             return BadRequest(new { success = false, message = error });
         }
 
+        if (request.Settings.ValueKind != JsonValueKind.Object)
+        {
+            return BadRequest(new { success = false, message = "A settings object is required." });
+        }
+
         var cleanDisplayName = request.DisplayName?.Trim();
         if (cleanDisplayName is not null && (cleanDisplayName.Length < 2 || cleanDisplayName.Length > 60))
         {
@@ -120,7 +129,47 @@ public class SettingsController : Controller
             return BadRequest(new { success = false, message = weightError });
         }
 
-        var settingsJson = request.Settings.GetRawText();
+        // ---- Explicit preferences (language, time zone, notification flags) ----
+        var rawLanguage = request.Language ?? ReadStringSetting(request.Settings, "language");
+        var language = NormalizeLanguage(rawLanguage);
+        if (language is null)
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = "Unsupported language. Gradey only supports en (English), tl (Filipino), and ceb (Bisaya).",
+            });
+        }
+
+        var timeZone = (request.TimeZone ?? ReadStringSetting(request.Settings, "timeZone") ?? "Asia/Manila").Trim();
+        if (timeZone.Length == 0 || timeZone.Length > 64 || !TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out _))
+        {
+            return BadRequest(new { success = false, message = "Please choose a valid IANA time zone (for example Asia/Manila)." });
+        }
+
+        var streakReminders = request.StreakReminders ?? ReadBoolSetting(request.Settings, "streakReminders") ?? true;
+        var notifyDeadline = request.NotifyDeadline ?? ReadBoolSetting(request.Settings, "notifyDeadline") ?? true;
+        var notifyExam = request.NotifyExam ?? ReadBoolSetting(request.Settings, "notifyExam") ?? true;
+        var notifyAchievements = request.NotifyAchievements ?? ReadBoolSetting(request.Settings, "notifyAchievements") ?? true;
+        var notifyLowGrade = request.NotifyLowGrade ?? ReadBoolSetting(request.Settings, "notifyLowGrade") ?? true;
+        var notifyQuests = request.NotifyQuests ?? ReadBoolSetting(request.Settings, "notifyQuests") ?? true;
+        var autoCalc = request.AutoCalc ?? ReadBoolSetting(request.Settings, "autoCalc") ?? true;
+
+        // Email delivery is not implemented yet: always persist the "Coming Soon" value.
+        const bool emailNotifications = false;
+
+        var settingsObject = ToJsonObject(request.Settings.GetRawText());
+        settingsObject["language"] = language;
+        settingsObject["timeZone"] = timeZone;
+        settingsObject["streakReminders"] = streakReminders;
+        settingsObject["notifyDeadline"] = notifyDeadline;
+        settingsObject["notifyExam"] = notifyExam;
+        settingsObject["notifyAchievements"] = notifyAchievements;
+        settingsObject["notifyLowGrade"] = notifyLowGrade;
+        settingsObject["notifyQuests"] = notifyQuests;
+        settingsObject["autoCalc"] = autoCalc;
+        settingsObject["emailNotifications"] = emailNotifications;
+        var settingsJson = settingsObject.ToJsonString();
 
         // Always persist into Session so preview mode stays seamless across page reloads
         HttpContext.Session.SetString(SessionSettingsKey, settingsJson);
@@ -136,6 +185,9 @@ public class SettingsController : Controller
         {
             HttpContext.Session.SetString(SessionEmailKey, cleanEmail);
         }
+
+        // Razor reads this cookie on the next request; React also mirrors it to localStorage.
+        Response.Cookies.Append(JsonLocalizationService.CookieName, language, JsonLocalizationService.LanguageCookie());
 
         var persistedToMySql = false;
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -174,6 +226,16 @@ public class SettingsController : Controller
                                 UserId = userId,
                                 UsernameHandle = cleanHandle,
                                 SettingsJson = settingsJson,
+                                Language = language,
+                                TimeZone = timeZone,
+                                StreakReminders = streakReminders,
+                                NotifyDeadline = notifyDeadline,
+                                NotifyExam = notifyExam,
+                                NotifyAchievements = notifyAchievements,
+                                NotifyLowGrade = notifyLowGrade,
+                                NotifyQuests = notifyQuests,
+                                AutoCalc = autoCalc,
+                                EmailNotifications = emailNotifications,
                                 UpdatedAt = DateTime.UtcNow,
                             };
                             _db.UserSettings.Add(existingSettings);
@@ -185,6 +247,16 @@ public class SettingsController : Controller
                                 existingSettings.UsernameHandle = cleanHandle;
                             }
                             existingSettings.SettingsJson = settingsJson;
+                            existingSettings.Language = language;
+                            existingSettings.TimeZone = timeZone;
+                            existingSettings.StreakReminders = streakReminders;
+                            existingSettings.NotifyDeadline = notifyDeadline;
+                            existingSettings.NotifyExam = notifyExam;
+                            existingSettings.NotifyAchievements = notifyAchievements;
+                            existingSettings.NotifyLowGrade = notifyLowGrade;
+                            existingSettings.NotifyQuests = notifyQuests;
+                            existingSettings.AutoCalc = autoCalc;
+                            existingSettings.EmailNotifications = emailNotifications;
                             existingSettings.UpdatedAt = DateTime.UtcNow;
                         }
 
@@ -205,6 +277,11 @@ public class SettingsController : Controller
             success = true,
             persistedToMySql,
             savedAt = DateTime.UtcNow,
+            language,
+            timeZone,
+            autoCalc,
+            emailNotifications,
+            settings = JsonSerializer.Deserialize<JsonElement>(settingsJson),
             message = persistedToMySql
                 ? "Settings saved to your Gradey account."
                 : "Settings saved for this session (Preview Mode).",
@@ -456,6 +533,9 @@ public class SettingsController : Controller
         var level = 7;
         var overallGrade = string.IsNullOrEmpty(semesterResetAt) ? 89.20m : 0.00m;
         var dbConnected = false;
+        var language = HttpContext.Items[JsonLocalizationService.ItemsKey] as string
+            ?? JsonLocalizationService.Normalize(HttpContext.Request.Cookies[JsonLocalizationService.CookieName]);
+        var timeZone = "Asia/Manila";
 
         CharacterClass? selectedClass = null;
 
@@ -488,6 +568,8 @@ public class SettingsController : Controller
                     {
                         handle = string.IsNullOrWhiteSpace(dbSettings.UsernameHandle) ? handle : dbSettings.UsernameHandle;
                         savedSettingsJson = dbSettings.SettingsJson;
+                        language = JsonLocalizationService.Normalize(dbSettings.Language);
+                        if (!string.IsNullOrWhiteSpace(dbSettings.TimeZone)) timeZone = dbSettings.TimeZone;
                     }
                 }
             }
@@ -549,6 +631,8 @@ public class SettingsController : Controller
             DbConnected = dbConnected,
             IsAuthenticated = User.Identity?.IsAuthenticated ?? false,
             InitialTab = NormalizeTab(requestedTab),
+            Language = language,
+            TimeZone = timeZone,
             Profile = new ProfileSummary
             {
                 DisplayName = nickname,
@@ -630,6 +714,52 @@ public class SettingsController : Controller
             "daily-quests" or "daily-quests-xp" or "quests" => "daily-quests-xp",
             "cosmetics" or "cosmetics-effects" or "visual-effects" => "cosmetics-effects",
             _ => "general",
+        };
+    }
+
+    private static string? ReadStringSetting(JsonElement settings, string name)
+    {
+        if (settings.ValueKind != JsonValueKind.Object) return null;
+        if (!settings.TryGetProperty(name, out var value)) return null;
+        return value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
+    private static bool? ReadBoolSetting(JsonElement settings, string name)
+    {
+        if (settings.ValueKind != JsonValueKind.Object) return null;
+        if (!settings.TryGetProperty(name, out var value)) return null;
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.String when bool.TryParse(value.GetString(), out var parsed) => parsed,
+            _ => null,
+        };
+    }
+
+    private static JsonObject ToJsonObject(string raw)
+    {
+        try
+        {
+            return JsonNode.Parse(raw) as JsonObject ?? new JsonObject();
+        }
+        catch (JsonException)
+        {
+            return new JsonObject();
+        }
+    }
+
+    /// <summary>Strict: only en, tl and ceb survive (legacy labels are mapped). Returns null when unsupported.</summary>
+    private static string? NormalizeLanguage(string? raw)
+    {
+        var value = raw?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(value)) return "en";
+        return value switch
+        {
+            "en" or "english" => "en",
+            "tl" or "fil" or "filipino" or "tagalog" => "tl",
+            "ceb" or "bisaya" or "cebuano" => "ceb",
+            _ => null,
         };
     }
 
@@ -719,6 +849,8 @@ public class SettingsController : Controller
         public bool DbConnected { get; set; }
         public bool IsAuthenticated { get; set; }
         public string InitialTab { get; set; } = "general";
+        public string Language { get; set; } = "en";
+        public string TimeZone { get; set; } = "Asia/Manila";
         public ProfileSummary Profile { get; set; } = new();
         public CharacterClassSummary CharacterClass { get; set; } = new();
         public JsonElement? SavedSettings { get; set; }

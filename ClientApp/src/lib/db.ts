@@ -5,8 +5,38 @@ const SESSION = 'gradey:session'
 const dataKey = (id: string) => `gradey:data:${id}`
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
-export const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-export const today = () => dayKey(new Date())
+
+/** IANA zone chosen in Settings; Manila is the product default. */
+export const getUserTimeZone = () => {
+  try {
+    return localStorage.getItem('gradey:timeZone') || 'Asia/Manila'
+  } catch {
+    return 'Asia/Manila'
+  }
+}
+
+export const setUserTimeZone = (zone: string) => {
+  try {
+    localStorage.setItem('gradey:timeZone', zone)
+  } catch {
+    /* storage may be unavailable */
+  }
+}
+
+/** Calendar key in the user's zone (not the browser's local zone). */
+export const dayKey = (d: Date, zone = getUserTimeZone()) => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d)
+  } catch {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+}
+export const today = (zone = getUserTimeZone()) => dayKey(new Date(), zone)
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -34,8 +64,8 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyLowGrade: true,
   desktopNotifications: false,
   emailNotifications: false,
-  language: 'English',
-  timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  language: 'en',
+  timeZone: 'Asia/Manila',
   dateFormat: 'mdy-short',
   startupPage: 'home',
   completedDisplay: 'history',

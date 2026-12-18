@@ -5,6 +5,9 @@ import LogoutModal from './components/LogoutModal'
 import Nav from './components/Nav'
 import { Toast } from './components/ui'
 import { AppProvider, LOADING_MS, useApp } from './lib/AppContext'
+import { today } from './lib/db'
+import { achievements, daysUntil, streak, subjectGrade } from './lib/game'
+import { LocaleProvider, normalizeLanguage, useTranslation } from './lib/i18n'
 import { PomodoroProvider, usePomodoro } from './lib/PomodoroContext'
 import type { MvcBootstrap, Page } from './lib/types'
 import TimerModal from './modals/TimerModal'
@@ -32,11 +35,13 @@ export default function App({ bootstrap }: { bootstrap: MvcBootstrap }) {
   }
 
   return (
-    <AppProvider bootstrap={bootstrap}>
-      <PomodoroProvider>
-        <Shell />
-      </PomodoroProvider>
-    </AppProvider>
+    <LocaleProvider language={bootstrap.language}>
+      <AppProvider bootstrap={bootstrap}>
+        <PomodoroProvider>
+          <Shell />
+        </PomodoroProvider>
+      </AppProvider>
+    </LocaleProvider>
   )
 }
 
@@ -53,12 +58,73 @@ function StandaloneLoading({ bootstrap }: { bootstrap: MvcBootstrap }) {
 }
 
 function Shell() {
-  const { account, data, page, go, signOut, toastMsg, loading } = useApp()
+  const { account, data, page, go, signOut, toast, toastMsg, loading } = useApp()
+  const { setLanguage } = useTranslation()
   const pomo = usePomodoro()
   const [curtain, setCurtain] = useState(false)
   const [logout, setLogout] = useState(false)
   const busy = useRef(false)
   const clouds = data?.settings.cloudTransitions ?? true
+
+  // The saved preference is the source of truth after login; the cookie only
+  // covers the first paint before user data hydrates.
+  const savedLanguage = data?.settings.language
+  useEffect(() => {
+    if (savedLanguage) setLanguage(normalizeLanguage(savedLanguage))
+  }, [savedLanguage, setLanguage])
+
+  // Respect each notification toggle before showing anything (once per day).
+  useEffect(() => {
+    if (!account || !data) return
+    const st = data.settings
+    const key = `gradey:notified:${today()}`
+    try {
+      if (sessionStorage.getItem(key)) return
+    } catch {
+      return
+    }
+    const fire = (title: string, body: string) => {
+      try {
+        sessionStorage.setItem(key, '1')
+      } catch {
+        /* ignore */
+      }
+      if (st.desktopNotifications && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          new Notification(title, { body })
+          return
+        } catch {
+          /* fall back to the in-app toast */
+        }
+      }
+      toast(body)
+    }
+
+    const open = data.todos.filter((t) => !t.done)
+    const dueSoon = open.filter((t) => {
+      const days = daysUntil(t.deadline)
+      return days >= 0 && days <= 2
+    })
+    const exams = open.filter((t) => /exam|quiz|test/i.test(t.title) && daysUntil(t.deadline) >= 0 && daysUntil(t.deadline) <= 3)
+    const low = data.subjects.filter((s) => {
+      const grade = subjectGrade(s)
+      return grade != null && grade < st.passingGrade
+    })
+    const currentStreak = streak(data.heatmap)
+    const unclaimed = achievements(data).filter((a) => a.earned && !a.claimed)
+
+    if (st.notifyDeadline && dueSoon.length) {
+      fire('Deadline reminder', `${dueSoon.length} task${dueSoon.length > 1 ? 's' : ''} due soon.`)
+    } else if (st.notifyExam && exams.length) {
+      fire('Exam reminder', `${exams.length} exam${exams.length > 1 ? 's' : ''} coming up.`)
+    } else if (st.notifyLowGrade && low.length) {
+      fire('Low-grade alert', `${low[0].name} is below your passing grade.`)
+    } else if (st.notifyAchievements && unclaimed.length) {
+      fire('Achievement unlocked', `${unclaimed[0].name} is ready to claim.`)
+    } else if (st.streakReminders && currentStreak > 0 && !data.heatmap[today()]) {
+      fire('Streak reminder', `Your ${currentStreak}-day streak is at risk. Finish a quest today.`)
+    }
+  }, [account, data, toast])
 
   const withClouds = useCallback(
     (mid: () => void, after?: () => void) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useUser } from '../lib/AppContext'
 import { stats } from '../lib/game'
+import { useTranslation } from '../lib/i18n'
 import { PHASE_META, usePomodoro } from '../lib/PomodoroContext'
 import type { Page } from '../lib/types'
 import { AvatarBubble } from './Character'
@@ -69,6 +70,7 @@ function DropdownMenu({
   title: string
   currentPage: Page
 }) {
+  const { t } = useTranslation()
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const down = (e: MouseEvent) => !ref.current?.parentElement?.contains(e.target as Node) && onClose()
@@ -90,7 +92,7 @@ function DropdownMenu({
       role="menu"
       className="anim-dropdown-in origin-top-right absolute right-0 top-[52px] z-50 flex w-[236px] flex-col rounded-2xl border border-[#151320] bg-[#2c293e]/98 p-3 text-[#fff3d1] shadow-[0_24px_48px_-10px_rgba(21,19,32,0.52)] backdrop-blur-md"
     >
-      <p className="px-2.5 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#e7cf98]/75">{title}</p>
+      <p className="px-2.5 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#e7cf98]/75">{t(title)}</p>
       <div className="h-px bg-white/12" />
       {primary.length > 0 && (
         <div className="flex flex-col gap-0.5 py-2">
@@ -106,7 +108,7 @@ function DropdownMenu({
                   isCurrent ? 'bg-white/12 text-[#ffb545]' : 'text-[#fff3d1] hover:bg-white/8 hover:text-[#ffb545]'
                 } ${i.mobileOnly ? 'md:hidden' : ''}`}
               >
-                <span>{i.label}</span>
+                <span>{t(i.label)}</span>
                 {i.badge ? (
                   <span className="rounded-full bg-[#f77d31] px-2 py-0.5 text-[11px] font-bold text-white">{i.badge}</span>
                 ) : null}
@@ -131,7 +133,7 @@ function DropdownMenu({
                     : 'font-medium text-[#e9d9b2] hover:text-[#ffb545]'
                 }`}
               >
-                {i.label}
+                {t(i.label)}
               </button>
             ))}
           </div>
@@ -149,6 +151,7 @@ export default function Nav({
   onLogout: () => void
 }) {
   const { data, page } = useUser()
+  const { t } = useTranslation()
   const pomo = usePomodoro()
   const shown = useCountUp(data.exp)
   const s = stats(data.exp)
@@ -220,7 +223,7 @@ export default function Nav({
           active={page === 'home'}
           onClick={() => onNavigate('home')}
         >
-          Home
+          {t('Home')}
         </NavButton>
 
         <NavButton
@@ -228,7 +231,7 @@ export default function Nav({
           active={page === 'journey'}
           onClick={() => onNavigate('journey')}
         >
-          <span className="whitespace-nowrap">Gradey Journey</span>
+          <span className="whitespace-nowrap">{t('Gradey Journey')}</span>
         </NavButton>
 
         <NavButton
@@ -236,7 +239,7 @@ export default function Nav({
           active={page === 'profile' || page === 'achievements'}
           onClick={() => onNavigate('profile')}
         >
-          Profile
+          {t('Profile')}
         </NavButton>
 
         <NavButton
@@ -244,7 +247,7 @@ export default function Nav({
           active={page === 'grades' || page === 'manage'}
           onClick={() => onNavigate('grades')}
         >
-          Grades
+          {t('Grades')}
         </NavButton>
 
         <button
@@ -298,7 +301,7 @@ export default function Nav({
                 <path d="M12 9v4l2.5 1.5" />
                 <path d="M9 2h6" />
               </svg>
-              <span>Pomodoro</span>
+              <span>{t('Pomodoro')}</span>
             </>
           )}
         </button>

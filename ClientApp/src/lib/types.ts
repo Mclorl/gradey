@@ -30,6 +30,8 @@ export interface Account {
 export interface FileMeta {
   id: string
   name: string
+  /** Optional user-supplied display name, used for milestone titles. */
+  label?: string
   size: number
   type: string
   dataUrl?: string
@@ -185,6 +187,10 @@ export interface MvcBootstrap {
   initialTab?: string
   dbConnected?: boolean
   isAuthenticated?: boolean
+  /** Active UI language from the server cookie (en | tl | ceb). */
+  language?: string
+  /** IANA zone from the saved settings. */
+  timeZone?: string
   forcedVariant?: number | null
   redirectTo?: string
   durationMs?: number

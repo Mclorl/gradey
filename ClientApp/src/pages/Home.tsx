@@ -151,9 +151,11 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
   const { update, toast } = useUser()
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [labels, setLabels] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const fileKey = (f: File) => `${f.name}:${f.size}`
 
   const steps = [text.trim().length > 0, files.length > 0, done]
 
@@ -165,6 +167,10 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
     const topic = rest.join(' — ').trim() || subjPart
 
     const metas = await toFileMetas(files)
+    metas.forEach((m, i) => {
+      const label = labels[fileKey(files[i])]?.trim()
+      if (label) m.label = label
+    })
     const key = subjPart.trim().toLowerCase()
     let replaced = false
     update((d) => {
@@ -178,7 +184,7 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
       const track = generateTrack(
         s,
         topic,
-        files,
+        files.map((f) => ({ name: f.name, label: labels[fileKey(f)] })),
         DEFAULT_LEVELS,
         d.tracks.filter((t) => t.subjectId !== s!.id).map((t) => t.mapIndex),
       )
@@ -202,11 +208,8 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
       <PixelLandscape a={HOME_LANDSCAPE} className="opacity-70" />
 
       <div className="relative z-10 flex flex-col gap-4">
-        {/* Top nameplate + 3 step badges */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <span className="inline-flex items-center rounded-md bg-[#2c293e] px-3 py-1 text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#ffe4a0]">
-            Gradey AI · Your Study Companion
-          </span>
+        {/* 3 step badges */}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
             {[
               ['01', 'Subject', steps[0]],
@@ -316,6 +319,24 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
             Uploaded files are not automatically checked — please attach materials related to your lesson.
           </span>
         </div>
+
+        {files.length > 0 && (
+          <ul className="flex flex-col gap-1.5 rounded-xl border border-[#e1cba0] bg-white/70 p-2.5">
+            {files.map((f) => (
+              <li key={fileKey(f)} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2.5">
+                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-[#2c293e]">{f.name}</span>
+                <input
+                  aria-label={`File display name for ${f.name}`}
+                  placeholder="File display name (optional)"
+                  maxLength={80}
+                  value={labels[fileKey(f)] ?? ''}
+                  onChange={(e) => setLabels((p) => ({ ...p, [fileKey(f)]: e.target.value }))}
+                  className="h-8 w-full rounded-lg border border-[#d6c29d] bg-white px-2.5 text-[12.5px] text-[#2c293e] outline-none focus:border-[#c88d32] sm:max-w-[240px]"
+                />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   )

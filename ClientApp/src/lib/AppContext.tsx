@@ -194,6 +194,12 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
     return () => window.removeEventListener('storage', on)
   }, [refresh])
 
+  // Keep deadline / streak / quest day keys on the time zone chosen in Settings.
+  const savedTimeZone = data?.settings.timeZone
+  useEffect(() => {
+    if (savedTimeZone) db.setUserTimeZone(savedTimeZone)
+  }, [savedTimeZone])
+
   const syncToBackend = useCallback((acc: Account | null, next: UserData) => {
     if (!acc?.serverSynced) return
     if (syncTimer.current) window.clearTimeout(syncTimer.current)

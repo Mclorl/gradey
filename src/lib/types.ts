@@ -26,6 +26,8 @@ export interface Account {
 export interface FileMeta {
   id: string
   name: string
+  /** Optional user-supplied display name, used for milestone titles. */
+  label?: string
   size: number
   type: string
   /** Legacy inline copy (older uploads). New uploads keep their contents in IndexedDB. */

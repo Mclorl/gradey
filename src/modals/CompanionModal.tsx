@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { grantExp, log, useUser } from '../lib/AppContext'
 import { formatSize, toFileMetas } from '../lib/files'
-import { DEFAULT_LEVELS, generateTrack, MAX_LEVELS } from '../lib/game'
+import { DEFAULT_LEVELS, generateTrack, MAX_LEVELS, MAX_TRACK_LEVELS } from '../lib/game'
 import { newSubject } from '../lib/subjects'
 import { Btn, Dialog, Input, Label, Select } from '../components/ui'
 
@@ -29,15 +29,17 @@ export default function CompanionModal({ onClose, onCreated, presetSubjectId }: 
   const [custom, setCustom] = useState(false)
   const [customText, setCustomText] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [labels, setLabels] = useState<Record<string, string>>({})
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const fileKey = (f: File) => `${f.name}:${f.size}`
 
   const subjectReady = (subjectId === NEW ? newName.trim().length > 0 : true) && topic.trim().length > 0
   const materialsReady = files.length > 0
   // No valid custom length typed → fall back to the default track length.
   const customN = Number(customText)
-  const levels = custom && !(customText.trim() && Number.isInteger(customN) && customN >= MIN_LEVELS && customN <= MAX_LEVELS) ? DEFAULT_LEVELS : count
+  const levels = custom && !(customText.trim() && Number.isInteger(customN) && customN >= MIN_LEVELS && customN <= MAX_TRACK_LEVELS) ? DEFAULT_LEVELS : count
   const existing = data.tracks.find((t) => t.subjectId === subjectId)
   const add = (l: FileList | null) => {
     // Copy now: FileList is live and empties once the input is reset, before the updater runs.
@@ -48,6 +50,10 @@ export default function CompanionModal({ onClose, onCreated, presetSubjectId }: 
   const create = async () => {
     setBusy(true)
     const metas = await toFileMetas(files)
+    metas.forEach((m, i) => {
+      const label = labels[fileKey(files[i])]?.trim()
+      if (label) m.label = label
+    })
     let createdId = ''
     update((d) => {
       let subject = d.subjects.find((s) => s.id === subjectId)
@@ -56,7 +62,7 @@ export default function CompanionModal({ onClose, onCreated, presetSubjectId }: 
         d.subjects.push(subject)
         log(d, `Added subject ${subject.name}`, 'subject')
       }
-      const track = generateTrack(subject, topic, files, levels, d.tracks.filter((t) => t.subjectId !== subject!.id).map((t) => t.mapIndex))
+      const track = generateTrack(subject, topic, files.map((f) => ({ name: f.name, label: labels[fileKey(f)] })), levels, d.tracks.filter((t) => t.subjectId !== subject!.id).map((t) => t.mapIndex))
       track.materials = metas
       d.tracks = d.tracks.filter((t) => t.subjectId !== subject!.id)
       d.tracks.push(track)
@@ -111,19 +117,19 @@ export default function CompanionModal({ onClose, onCreated, presetSubjectId }: 
                 type="number"
                 inputMode="numeric"
                 min={MIN_LEVELS}
-                max={MAX_LEVELS}
+                max={MAX_TRACK_LEVELS}
                 aria-label="Custom number of levels"
                 className="max-w-[110px]"
                 value={customText}
                 onChange={(e) => {
                   setCustomText(e.target.value)
                   const n = Number(e.target.value)
-                  setCount(Number.isInteger(n) && n >= MIN_LEVELS && n <= MAX_LEVELS ? n : DEFAULT_LEVELS)
+                  setCount(Number.isInteger(n) && n >= MIN_LEVELS && n <= MAX_TRACK_LEVELS ? n : DEFAULT_LEVELS)
                 }}
                 onBlur={() => setCustomText(String(levels))}
               />
               <span className="font-inter-regular text-[12px] text-[#66563c]">
-                levels · {MIN_LEVELS}–{MAX_LEVELS}, including the final castle level
+                levels · {MIN_LEVELS}–{MAX_TRACK_LEVELS}, including the final castle level
               </span>
             </div>
           )}
@@ -147,12 +153,21 @@ export default function CompanionModal({ onClose, onCreated, presetSubjectId }: 
           {files.length > 0 && (
             <ul className="flex max-h-[140px] flex-col gap-1.5 overflow-auto">
               {files.map((f, i) => (
-                <li key={f.name + f.size} className="flex items-center gap-2 rounded-[9px] border border-[#dcc69d] bg-[#fffcf5] px-3 py-2">
-                  <span className="font-inter-semibold min-w-0 flex-1 truncate text-[13px] text-[#2c293e]">{f.name}</span>
-                  <span className="font-inter-regular text-[12px] text-[#66563c]">{formatSize(f.size)}</span>
-                  <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((p) => p.filter((_, j) => j !== i))} className="cursor-pointer px-1 text-[#84561b]">
-                    ×
-                  </button>
+                <li key={fileKey(f)} className="flex flex-col gap-1.5 rounded-[9px] border border-[#dcc69d] bg-[#fffcf5] px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-inter-semibold min-w-0 flex-1 truncate text-[13px] text-[#2c293e]">{f.name}</span>
+                    <span className="font-inter-regular text-[12px] text-[#66563c]">{formatSize(f.size)}</span>
+                    <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((p) => p.filter((_, j) => j !== i))} className="cursor-pointer px-1 text-[#84561b]">
+                      ×
+                    </button>
+                  </div>
+                  <Input
+                    aria-label={`File display name for ${f.name}`}
+                    placeholder="File display name (optional) — used for milestone titles"
+                    maxLength={80}
+                    value={labels[fileKey(f)] ?? ''}
+                    onChange={(e) => setLabels((p) => ({ ...p, [fileKey(f)]: e.target.value }))}
+                  />
                 </li>
               ))}
             </ul>

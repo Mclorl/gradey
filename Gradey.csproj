@@ -29,4 +29,8 @@
     <None Remove="ClientApp\**" />
   </ItemGroup>
 
+  <ItemGroup>
+	<Compile Remove="gradey-login-lockout-files\**" />
+  </ItemGroup>
+
 </Project>

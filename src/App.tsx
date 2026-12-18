@@ -5,6 +5,7 @@ import LogoutModal from './components/LogoutModal'
 import Nav from './components/Nav'
 import { Toast } from './components/ui'
 import { AppProvider, LOADING_MS, useApp } from './lib/AppContext'
+import { LocaleProvider, normalizeLanguage, useTranslation } from './lib/i18n'
 import type { Page } from './lib/types'
 import About from './pages/About'
 import Auth from './pages/Auth'
@@ -24,14 +25,21 @@ const HOLD_MS = 380
 
 export default function App() {
   return (
-    <AppProvider>
-      <Shell />
-    </AppProvider>
+    <LocaleProvider>
+      <AppProvider>
+        <Shell />
+      </AppProvider>
+    </LocaleProvider>
   )
 }
 
 function Shell() {
   const { account, data, page, go, signOut, toastMsg, loading } = useApp()
+  const { setLanguage } = useTranslation()
+  const savedLanguage = data?.settings.language
+  useEffect(() => {
+    if (savedLanguage) setLanguage(normalizeLanguage(savedLanguage))
+  }, [savedLanguage, setLanguage])
   const [curtain, setCurtain] = useState(false)
   const [logout, setLogout] = useState(false)
   const busy = useRef(false)

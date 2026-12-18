@@ -25,6 +25,39 @@ public class UserSettings
     [Column("settings_json", TypeName = "longtext")]
     public string SettingsJson { get; set; } = "{}";
 
+    [MaxLength(10)]
+    [Column("language")]
+    public string Language { get; set; } = "en";
+
+    [MaxLength(64)]
+    [Column("time_zone")]
+    public string TimeZone { get; set; } = "Asia/Manila";
+
+    [Column("streak_reminders")]
+    public bool StreakReminders { get; set; } = true;
+
+    [Column("notify_deadline")]
+    public bool NotifyDeadline { get; set; } = true;
+
+    [Column("notify_exam")]
+    public bool NotifyExam { get; set; } = true;
+
+    [Column("notify_achievements")]
+    public bool NotifyAchievements { get; set; } = true;
+
+    [Column("notify_low_grade")]
+    public bool NotifyLowGrade { get; set; } = true;
+
+    [Column("notify_quests")]
+    public bool NotifyQuests { get; set; } = true;
+
+    [Column("auto_calc")]
+    public bool AutoCalc { get; set; } = true;
+
+    // Persisted for completeness, but always false until email delivery exists.
+    [Column("email_notifications")]
+    public bool EmailNotifications { get; set; } = false;
+
     [Column("updated_at")]
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

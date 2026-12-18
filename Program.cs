@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Security.Claims;
 using Gradey.Data;
 using Gradey.Models;
 using Gradey.Services;
@@ -11,6 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddSingleton<ViteAssetService>();
+builder.Services.AddSingleton<JsonLocalizationService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -95,6 +97,16 @@ using (var scope = app.Services.CreateScope())
                     user_id INT NOT NULL UNIQUE,
                     username_handle VARCHAR(40) NULL,
                     settings_json LONGTEXT NOT NULL,
+                    language VARCHAR(10) NOT NULL DEFAULT 'en',
+                    time_zone VARCHAR(64) NOT NULL DEFAULT 'Asia/Manila',
+                    streak_reminders TINYINT(1) NOT NULL DEFAULT 1,
+                    notify_deadline TINYINT(1) NOT NULL DEFAULT 1,
+                    notify_exam TINYINT(1) NOT NULL DEFAULT 1,
+                    notify_achievements TINYINT(1) NOT NULL DEFAULT 1,
+                    notify_low_grade TINYINT(1) NOT NULL DEFAULT 1,
+                    notify_quests TINYINT(1) NOT NULL DEFAULT 1,
+                    auto_calc TINYINT(1) NOT NULL DEFAULT 1,
+                    email_notifications TINYINT(1) NOT NULL DEFAULT 0,
                     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     CONSTRAINT fk_user_settings_user
                         FOREIGN KEY (user_id)
@@ -115,6 +127,35 @@ using (var scope = app.Services.CreateScope())
                         ON DELETE CASCADE
                 ) ENGINE=InnoDB;
                 """);
+
+            // Databases created before the preferences feature keep their data;
+            // add only the columns that are missing.
+            var preferenceColumns = new (string Name, string Ddl)[]
+            {
+                ("language", "ALTER TABLE user_settings ADD COLUMN language VARCHAR(10) NOT NULL DEFAULT 'en'"),
+                ("time_zone", "ALTER TABLE user_settings ADD COLUMN time_zone VARCHAR(64) NOT NULL DEFAULT 'Asia/Manila'"),
+                ("streak_reminders", "ALTER TABLE user_settings ADD COLUMN streak_reminders TINYINT(1) NOT NULL DEFAULT 1"),
+                ("notify_deadline", "ALTER TABLE user_settings ADD COLUMN notify_deadline TINYINT(1) NOT NULL DEFAULT 1"),
+                ("notify_exam", "ALTER TABLE user_settings ADD COLUMN notify_exam TINYINT(1) NOT NULL DEFAULT 1"),
+                ("notify_achievements", "ALTER TABLE user_settings ADD COLUMN notify_achievements TINYINT(1) NOT NULL DEFAULT 1"),
+                ("notify_low_grade", "ALTER TABLE user_settings ADD COLUMN notify_low_grade TINYINT(1) NOT NULL DEFAULT 1"),
+                ("notify_quests", "ALTER TABLE user_settings ADD COLUMN notify_quests TINYINT(1) NOT NULL DEFAULT 1"),
+                ("auto_calc", "ALTER TABLE user_settings ADD COLUMN auto_calc TINYINT(1) NOT NULL DEFAULT 1"),
+                ("email_notifications", "ALTER TABLE user_settings ADD COLUMN email_notifications TINYINT(1) NOT NULL DEFAULT 0"),
+            };
+            foreach (var (column, ddl) in preferenceColumns)
+            {
+                var exists = await db.Database
+                    .SqlQueryRaw<int>(
+                        "SELECT COUNT(*) AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'user_settings' AND column_name = {0}",
+                        column)
+                    .FirstOrDefaultAsync();
+                if (exists == 0)
+                {
+                    await db.Database.ExecuteSqlRawAsync(ddl);
+                }
+            }
+
             logger.LogInformation("Connected to MySQL ({Host}:{Port}/{Database}) and verified Gradey schema.", host, port, csb.Database);
         }
         catch (Exception ex)
@@ -139,6 +180,47 @@ app.UseStaticFiles();
 app.UseRouting();
 app.UseSession();
 app.UseAuthentication();
+
+// Resolve the active language once per request:
+// gradey_lang cookie -> authenticated user's MySQL Language column -> en.
+app.Use(async (context, next) =>
+{
+    var cookie = context.Request.Cookies[JsonLocalizationService.CookieName];
+    var language = JsonLocalizationService.IsSupported(cookie)
+        ? JsonLocalizationService.Normalize(cookie)
+        : JsonLocalizationService.DefaultLanguage;
+
+    if (!JsonLocalizationService.IsSupported(cookie) &&
+        context.User.Identity?.IsAuthenticated == true &&
+        int.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+    {
+        try
+        {
+            var db = context.RequestServices.GetRequiredService<GradeyDbContext>();
+            var saved = await db.UserSettings
+                .AsNoTracking()
+                .Where(s => s.UserId == userId)
+                .Select(s => s.Language)
+                .FirstOrDefaultAsync();
+            if (JsonLocalizationService.IsSupported(saved))
+            {
+                language = JsonLocalizationService.Normalize(saved);
+                context.Response.Cookies.Append(
+                    JsonLocalizationService.CookieName,
+                    language,
+                    JsonLocalizationService.LanguageCookie());
+            }
+        }
+        catch
+        {
+            // MySQL unavailable: keep English instead of failing the request.
+        }
+    }
+
+    context.Items[JsonLocalizationService.ItemsKey] = language;
+    await next();
+});
+
 app.UseAuthorization();
 
 app.MapControllerRoute(

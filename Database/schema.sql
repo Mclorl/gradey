@@ -37,6 +37,16 @@ CREATE TABLE IF NOT EXISTS user_settings (
     user_id INT NOT NULL UNIQUE,
     username_handle VARCHAR(40) NULL,
     settings_json LONGTEXT NOT NULL,
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    time_zone VARCHAR(64) NOT NULL DEFAULT 'Asia/Manila',
+    streak_reminders TINYINT(1) NOT NULL DEFAULT 1,
+    notify_deadline TINYINT(1) NOT NULL DEFAULT 1,
+    notify_exam TINYINT(1) NOT NULL DEFAULT 1,
+    notify_achievements TINYINT(1) NOT NULL DEFAULT 1,
+    notify_low_grade TINYINT(1) NOT NULL DEFAULT 1,
+    notify_quests TINYINT(1) NOT NULL DEFAULT 1,
+    auto_calc TINYINT(1) NOT NULL DEFAULT 1,
+    email_notifications TINYINT(1) NOT NULL DEFAULT 0,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_user_settings_user
         FOREIGN KEY (user_id)

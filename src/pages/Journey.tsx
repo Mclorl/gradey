@@ -7,7 +7,7 @@ import { STAGE_NAMES, type LevelStatus, type Stage } from '../data/levels'
 import { grantExp, log, useUser } from '../lib/AppContext'
 import { listAccounts, loadData, uid } from '../lib/db'
 import { deleteFileBlob, formatSize, openFile, toFileMetas } from '../lib/files'
-import { achievements, confirmDelete, FINAL_EXP, LEVEL_EXP, MAX_LEVELS, stats, trackToLevels } from '../lib/game'
+import { achievements, confirmDelete, FINAL_EXP, JOURNEY_DAILY_XP_TASK_LIMIT, LEVEL_EXP, MAX_TRACK_LEVELS, renameTrack, stats, trackToLevels, journeyXpForCompletion } from '../lib/game'
 import type { FileMeta, Track } from '../lib/types'
 import CompanionModal from '../modals/CompanionModal'
 
@@ -108,8 +108,9 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
     if (!track) return
     const metas = await toFileMetas(files)
     const final = id === track.levels.length
-    const amount = final ? FINAL_EXP : LEVEL_EXP
+    const baseAmount = final ? FINAL_EXP : LEVEL_EXP
     const lvl = track.levels[id - 1]
+    let awardedXp = 0
     withClouds(
       () => {
         update((d) => {
@@ -118,9 +119,11 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
           l.done = true
           l.completedAt = new Date().toISOString()
           l.files = metas
-          grantExp(d, amount, `${final ? 'Final stage' : 'Level'}: ${lvl.title}`)
-          log(d, `${final ? 'Conquered the final stage' : `Completed Level ${id}`} “${lvl.title}” (+${amount} EXP)`, 'journey')
+          awardedXp = journeyXpForCompletion(d, baseAmount)
+          if (awardedXp > 0) grantExp(d, awardedXp, `${final ? 'Final stage' : 'Level'}: ${lvl.title}`)
+          log(d, `${final ? 'Conquered the final stage' : `Completed Level ${id}`} “${lvl.title}”${awardedXp > 0 ? ` (+${awardedXp} EXP)` : ' — daily XP limit reached'}`, 'journey')
         })
+        if (awardedXp === 0) toast(`Milestone complete! You have reached the daily limit of ${JOURNEY_DAILY_XP_TASK_LIMIT} XP-earning tasks.`)
         setView('map')
         setActiveId(null)
         setSelectedId(id)
@@ -232,6 +235,8 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
   const { data, update, toast } = useUser()
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState({ title: '', task: '' })
+  const [editingTrack, setEditingTrack] = useState(false)
+  const [trackDraft, setTrackDraft] = useState({ title: track.title, topic: track.topic })
   const [uploading, setUploading] = useState(0)
   const mut = (fn: (t: Track) => void) => update((d) => fn(d.tracks.find((t) => t.id === track.id)!))
   const addFiles = async (picked: File[]) => {
@@ -262,6 +267,46 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
       <div className="flex-1 overflow-auto p-4">
         {tab === 'levels' && (
           <ol className="flex flex-col gap-2">
+            <li className="rounded-[10px] border border-[#e3cfa9] bg-[#fffaf0] p-3">
+              {editingTrack ? (
+                <div className="flex flex-col gap-2">
+                  <p className="font-inter-bold text-[12px] uppercase tracking-wider text-[#84561b]">Track name</p>
+                  <Input value={trackDraft.title} onChange={(e) => setTrackDraft({ ...trackDraft, title: e.target.value })} aria-label="Track title" placeholder="Track title" />
+                  <Input value={trackDraft.topic} onChange={(e) => setTrackDraft({ ...trackDraft, topic: e.target.value })} aria-label="Track topic" placeholder="Track topic" />
+                  <p className="font-inter-regular text-[11.5px] text-[#7a6d5d]">Milestone titles that use the old topic are updated automatically.</p>
+                  <div className="flex justify-end gap-2">
+                    <Btn v="ghost" onClick={() => setEditingTrack(false)}>Cancel</Btn>
+                    <Btn
+                      disabled={!trackDraft.title.trim() || !trackDraft.topic.trim()}
+                      onClick={() => {
+                        mut((t) => renameTrack(t, trackDraft.topic, trackDraft.title))
+                        setEditingTrack(false)
+                        toast('Track name and milestones updated')
+                      }}
+                    >
+                      Save track
+                    </Btn>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-inter-semibold truncate text-[13.5px] text-[#2c293e]">{track.title}</p>
+                    <p className="font-inter-regular truncate text-[11.5px] text-[#7a6d5d]">Topic: {track.topic}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="font-inter-semibold cursor-pointer text-[12px] text-[#84561b] underline"
+                    onClick={() => {
+                      setTrackDraft({ title: track.title, topic: track.topic })
+                      setEditingTrack(true)
+                    }}
+                  >
+                    Edit track
+                  </button>
+                </div>
+              )}
+            </li>
             {track.levels.map((l, i) => {
               const final = i === track.levels.length - 1
               return (
@@ -310,7 +355,7 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
             <Btn
               v="dark"
               className="mt-1"
-              disabled={track.levels.length >= MAX_LEVELS}
+              disabled={track.levels.length >= MAX_TRACK_LEVELS}
               onClick={() => {
                 const id = uid()
                 mut((t) => void t.levels.splice(t.levels.length - 1, 0, { id, title: `New level ${t.levels.length}`, task: 'Describe what to do in this level', done: false, files: [] }))
@@ -318,7 +363,7 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
                 setDraft({ title: `New level ${track.levels.length}`, task: 'Describe what to do in this level' })
               }}
             >
-              + Add level {track.levels.length >= MAX_LEVELS ? '(map full)' : ''}
+              + Add level {track.levels.length >= MAX_TRACK_LEVELS ? '(maximum reached)' : ''}
             </Btn>
           </ol>
         )}
