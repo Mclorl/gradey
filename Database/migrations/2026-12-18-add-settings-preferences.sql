@@ -20,14 +20,12 @@ ALTER TABLE user_settings
 -- Backfill from existing JSON where possible (MySQL 5.7+/8 JSON functions).
 UPDATE user_settings
 SET language = CASE
-        WHEN JSON_UNQUOTE(JSON_EXTRACT(settings_json, '$.language')) IN ('en', 'tl', 'ceb')
+        WHEN JSON_UNQUOTE(JSON_EXTRACT(settings_json, '$.language')) IN ('en', 'tl')
             THEN JSON_UNQUOTE(JSON_EXTRACT(settings_json, '$.language'))
         WHEN JSON_UNQUOTE(JSON_EXTRACT(settings_json, '$.language')) IN ('English', 'english')
             THEN 'en'
         WHEN JSON_UNQUOTE(JSON_EXTRACT(settings_json, '$.language')) IN ('Filipino', 'Tagalog', 'tl')
             THEN 'tl'
-        WHEN JSON_UNQUOTE(JSON_EXTRACT(settings_json, '$.language')) IN ('Bisaya', 'Cebuano', 'ceb')
-            THEN 'ceb'
         ELSE 'en'
     END,
     time_zone = COALESCE(
@@ -46,5 +44,5 @@ SET language = CASE
 WHERE JSON_VALID(settings_json);
 
 -- Keep language values strict.
-UPDATE user_settings SET language = 'en' WHERE language NOT IN ('en', 'tl', 'ceb');
+UPDATE user_settings SET language = 'en' WHERE language NOT IN ('en', 'tl');
 UPDATE user_settings SET time_zone = 'Asia/Manila' WHERE time_zone IS NULL OR time_zone = '' OR LENGTH(time_zone) > 64;

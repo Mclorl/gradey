@@ -187,7 +187,7 @@ export interface MvcBootstrap {
   initialTab?: string
   dbConnected?: boolean
   isAuthenticated?: boolean
-  /** Active UI language from the server cookie (en | tl | ceb). */
+  /** Active UI language from the server cookie (en | tl). */
   language?: string
   /** IANA zone from the saved settings. */
   timeZone?: string

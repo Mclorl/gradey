@@ -137,7 +137,7 @@ public class SettingsController : Controller
             return BadRequest(new
             {
                 success = false,
-                message = "Unsupported language. Gradey only supports en (English), tl (Filipino), and ceb (Bisaya).",
+                message = "Unsupported language. Gradey only supports en (English) and tl (Filipino).",
             });
         }
 
@@ -749,7 +749,7 @@ public class SettingsController : Controller
         }
     }
 
-    /// <summary>Strict: only en, tl and ceb survive (legacy labels are mapped). Returns null when unsupported.</summary>
+    /// <summary>Strict: only en and tl survive (legacy labels are mapped). Returns null when unsupported.</summary>
     private static string? NormalizeLanguage(string? raw)
     {
         var value = raw?.Trim().ToLowerInvariant();
@@ -758,7 +758,6 @@ public class SettingsController : Controller
         {
             "en" or "english" => "en",
             "tl" or "fil" or "filipino" or "tagalog" => "tl",
-            "ceb" or "bisaya" or "cebuano" => "ceb",
             _ => null,
         };
     }

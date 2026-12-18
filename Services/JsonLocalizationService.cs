@@ -5,9 +5,9 @@ namespace Gradey.Services;
 
 /// <summary>
 /// Single source of truth for Gradey translations. It loads
-/// wwwroot/locales/{en,tl,ceb}.json once and serves both Razor views and the
+/// wwwroot/locales/{en,tl}.json once and serves both Razor views and the
 /// React islands (the active dictionary is injected into _Layout).
-/// Only en, tl and ceb are supported; missing keys fall back to English and
+/// Only en and tl are supported; missing keys fall back to English and
 /// are logged as warnings.
 /// </summary>
 public partial class JsonLocalizationService
@@ -15,7 +15,7 @@ public partial class JsonLocalizationService
     public const string CookieName = "gradey_lang";
     public const string ItemsKey = "Lang";
     public const string DefaultLanguage = "en";
-    public static readonly string[] SupportedLanguages = ["en", "tl", "ceb"];
+    public static readonly string[] SupportedLanguages = ["en", "tl"];
 
     private readonly Dictionary<string, Dictionary<string, string>> _dictionaries = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _reportedMissing = new(StringComparer.Ordinal);
@@ -51,11 +51,10 @@ public partial class JsonLocalizationService
         !string.IsNullOrWhiteSpace(language) &&
         SupportedLanguages.Contains(language.Trim(), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Strictly maps to en/tl/ceb; anything unknown becomes English.</summary>
+    /// <summary>Strictly maps to en/tl; anything unknown becomes English.</summary>
     public static string Normalize(string? language) => (language ?? string.Empty).Trim().ToLowerInvariant() switch
     {
         "tl" or "fil" or "filipino" or "tagalog" => "tl",
-        "ceb" or "bisaya" or "cebuano" => "ceb",
         _ => DefaultLanguage,
     };
 

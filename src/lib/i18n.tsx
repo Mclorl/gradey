@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import ceb from '@locales/ceb.json'
 import en from '@locales/en.json'
 import tl from '@locales/tl.json'
 
@@ -10,18 +9,16 @@ declare global {
   }
 }
 
-export type Language = 'en' | 'tl' | 'ceb'
+export type Language = 'en' | 'tl'
 
 export const SUPPORTED_LANGUAGES: { value: Language; label: string }[] = [
   { value: 'en', label: 'English' },
   { value: 'tl', label: 'Filipino (Tagalog)' },
-  { value: 'ceb', label: 'Bisaya (Cebuano)' },
 ]
 
 const DICTIONARIES: Record<Language, Record<string, string>> = {
   en: en as Record<string, string>,
   tl: tl as Record<string, string>,
-  ceb: ceb as Record<string, string>,
 }
 
 const reportedMissing = new Set<string>()
@@ -36,11 +33,10 @@ function serverTranslations(language: Language): Record<string, string> | undefi
   return window.__GRADEY_TRANSLATIONS__
 }
 
-/** Only en / tl / ceb are accepted. Anything else falls back to English. */
+/** Only en / tl are accepted. Anything else falls back to English. */
 export function normalizeLanguage(raw?: string | null): Language {
   const value = (raw ?? '').trim().toLowerCase()
   if (value === 'tl' || value === 'tagalog' || value === 'filipino' || value === 'fil') return 'tl'
-  if (value === 'ceb' || value === 'bisaya' || value === 'cebuano') return 'ceb'
   return 'en'
 }
 
