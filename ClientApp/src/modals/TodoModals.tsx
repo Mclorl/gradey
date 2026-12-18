@@ -29,7 +29,17 @@ export function CalendarModal({
 }) {
   const [v, setV] = useState(value)
   return (
-    <Dialog eyebrow={eyebrow} title={title} onClose={onClose} width={420}>
+    <Dialog
+      eyebrow={eyebrow}
+      title={title}
+      onClose={onClose}
+      width={420}
+      footer={
+        <Btn className="ms-auto" onClick={onClose}>
+          Done
+        </Btn>
+      }
+    >
       <Calendar
         value={v}
         onPick={(d) => {
@@ -37,12 +47,9 @@ export function CalendarModal({
           onPick(d)
         }}
       />
-      <div className="flex items-center justify-between rounded-xl bg-[#f6edd8] px-3.5 py-2.5 text-[13px]">
-        <p className="text-[#66563c]">{footerLabel}</p>
-        <p className="font-semibold text-[#84561b]">{v ? formatDate(v) : '—'}</p>
-      </div>
-      <div className="flex justify-end">
-        <Btn onClick={onClose}>Done</Btn>
+      <div className="d-flex align-items-center justify-content-between rounded-2 bg-body-secondary px-3 py-2">
+        <p className="text-body-secondary">{footerLabel}</p>
+        <p className="fw-semibold text-primary-emphasis">{v ? formatDate(v) : '—'}</p>
       </div>
     </Dialog>
   )
@@ -78,74 +85,71 @@ export function AddTaskModal({
         onClose={onClose}
         width={580}
         description="Name your task, tag a subject, and pick a deadline and effort level."
+        footer={
+          <>
+            <Btn v="ghost" onClick={onClose}>
+              Cancel
+            </Btn>
+            <Btn disabled={!title.trim()} onClick={commit}>
+              Add task
+            </Btn>
+          </>
+        }
       >
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label>Task name</Label>
-            <Input
-              autoFocus
-              placeholder="What do you need to work on?"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && commit()}
-            />
-            <div className="flex items-center justify-between text-[12px]">
-              <span className="text-[#7a6950]">Need an idea?</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setTitle(SAMPLES[sample % SAMPLES.length])
-                  setSample((s) => s + 1)
-                }}
-                className="cursor-pointer font-semibold text-[#825110] underline underline-offset-2"
-              >
-                Try sample task
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label aside={subjectLabel(subjects, subjectId)}>Subject tag</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {subjects.map((s) => (
-                <Btn key={s.id} v={subjectId === s.id ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => setSubjectId(s.id)}>
-                  {s.code || s.name}
-                </Btn>
-              ))}
-              <Btn v={subjectId === null ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => setSubjectId(null)}>
-                Personal
-              </Btn>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label aside={formatDate(deadline)}>Deadline</Label>
-            <div>
-              <Btn v="chip" className="!py-1.5 !text-[13px]" onClick={() => setCal(true)}>
-                Choose date
-              </Btn>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label aside={intensity[0].toUpperCase() + intensity.slice(1)}>Intensity</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {(['light', 'medium', 'heavy'] as Intensity[]).map((i) => (
-                <Btn key={i} v={intensity === i ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => setIntensity(i)}>
-                  {i === 'light' ? 'Light · 15m' : i === 'medium' ? 'Medium · 25m' : 'Heavy · 50m'}
-                </Btn>
-              ))}
-            </div>
+        <div>
+          <Label>Task name</Label>
+          <Input
+            autoFocus
+            placeholder="What do you need to work on?"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+          />
+          <div className="d-flex align-items-center justify-content-between mt-1 small">
+            <span className="text-body-tertiary">Need an idea?</span>
+            <button
+              type="button"
+              onClick={() => {
+                setTitle(SAMPLES[sample % SAMPLES.length])
+                setSample((s) => s + 1)
+              }}
+              className="btn btn-link btn-sm p-0"
+            >
+              Try sample task
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <Btn v="ghost" onClick={onClose}>
-            Cancel
+        <div>
+          <Label aside={subjectLabel(subjects, subjectId)}>Subject tag</Label>
+          <div className="d-flex flex-wrap gap-2">
+            {subjects.map((s) => (
+              <Btn key={s.id} v={subjectId === s.id ? 'chipOn' : 'chip'} size="sm" className="mw-100 text-truncate" onClick={() => setSubjectId(s.id)}>
+                {s.code || s.name}
+              </Btn>
+            ))}
+            <Btn v={subjectId === null ? 'chipOn' : 'chip'} size="sm" onClick={() => setSubjectId(null)}>
+              Personal
+            </Btn>
+          </div>
+        </div>
+
+        <div>
+          <Label aside={formatDate(deadline)}>Deadline</Label>
+          <Btn v="chip" size="sm" onClick={() => setCal(true)}>
+            Choose date
           </Btn>
-          <Btn disabled={!title.trim()} onClick={commit}>
-            Add task
-          </Btn>
+        </div>
+
+        <div>
+          <Label aside={intensity[0].toUpperCase() + intensity.slice(1)}>Intensity</Label>
+          <div className="d-flex flex-wrap gap-2">
+            {(['light', 'medium', 'heavy'] as Intensity[]).map((i) => (
+              <Btn key={i} v={intensity === i ? 'chipOn' : 'chip'} size="sm" onClick={() => setIntensity(i)}>
+                {i === 'light' ? 'Light · 15m' : i === 'medium' ? 'Medium · 25m' : 'Heavy · 50m'}
+              </Btn>
+            ))}
+          </div>
         </div>
       </Dialog>
       {cal && <CalendarModal value={deadline} onPick={setDeadline} onClose={() => setCal(false)} />}
@@ -158,13 +162,13 @@ function FilterRow({ title, sub, onClick }: { title: string; sub: string; onClic
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-[#e3cfa9] bg-[#fffdf7] px-4 py-3 text-left transition-all hover:-translate-y-0.5 hover:bg-white"
+      className="list-group-item list-group-item-action d-flex align-items-center justify-content-between gap-3"
     >
-      <div className="min-w-0">
-        <p className="truncate text-[14.5px] font-semibold text-[#2c293e]">{title}</p>
-        <p className="text-[12px] text-[#6b5c47]">{sub}</p>
+      <div className="overflow-hidden">
+        <p className="fw-semibold text-truncate">{title}</p>
+        <p className="small text-body-secondary">{sub}</p>
       </div>
-      <span className="text-[16px] font-semibold text-[#84561b]">→</span>
+      <span className="fw-semibold text-primary-emphasis">→</span>
     </button>
   )
 }
@@ -176,7 +180,7 @@ export function FilterModal({ subjects, onPick, onClose }: { subjects: Subject[]
   }
   return (
     <Dialog eyebrow="MY TO-DO LIST" title="Filter by subject" onClose={onClose} width={470} description="Show open tasks for a specific course or personal list.">
-      <div className="flex max-h-[55vh] flex-col gap-2.5 overflow-auto pr-1">
+      <div className="modal-scroll list-group">
         <FilterRow title="All subjects" sub="Show every open task" onClick={() => pick('all')} />
         {subjects.map((s) => (
           <FilterRow key={s.id} title={s.name} sub={s.code || 'No course code'} onClick={() => pick(s.id)} />
@@ -206,22 +210,24 @@ export function HistoryModal({
       onClose={onClose}
       width={600}
       description="Finished tasks move here. Uncheck any task to return it to your open list."
+      footer={
+        <Btn className="ms-auto" onClick={onClose}>
+          Back to list
+        </Btn>
+      }
     >
-      <div className="flex max-h-[50vh] flex-col gap-2 overflow-auto pr-1">
-        {done.length === 0 && <p className="py-4 text-[14px] text-[#6b5c47]">No completed tasks yet.</p>}
+      <div className="modal-scroll vstack gap-2">
+        {done.length === 0 && <p className="text-body-secondary">No completed tasks yet.</p>}
         {done.map((t) => (
-          <div key={t.id} className="flex items-center gap-3 rounded-xl border border-[#e3cfa9] bg-[#fffdf7] px-3.5 py-2.5">
+          <div key={t.id} className="d-flex align-items-center gap-3 rounded-2 border bg-body-tertiary px-3 py-2">
             <Check on onChange={() => onUndo(t.id)} label={`Mark ${t.title} as not done`} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[14px] font-semibold text-[#2c293e]">{t.title}</p>
-              <p className="text-[11.5px] font-semibold text-[#286947]">{subjectLabel(subjects, t.subjectId)}</p>
+            <div className="flex-grow-1 overflow-hidden">
+              <p className="fw-semibold text-truncate">{t.title}</p>
+              <p className="small fw-semibold text-success">{subjectLabel(subjects, t.subjectId)}</p>
             </div>
-            <p className="whitespace-nowrap text-[12px] text-[#6b5c47]">{t.completedAt ? formatDate(t.completedAt) : ''}</p>
+            <p className="small text-nowrap text-body-secondary">{t.completedAt ? formatDate(t.completedAt) : ''}</p>
           </div>
         ))}
-      </div>
-      <div className="flex justify-end">
-        <Btn onClick={onClose}>Back to list</Btn>
       </div>
     </Dialog>
   )

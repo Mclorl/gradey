@@ -3,9 +3,6 @@ import { AmberLayers, ProgressGlance, Stage, Wordmark, XpChip } from '../compone
 import { useApp } from '../lib/AppContext'
 import { SUPPORT_EMAIL } from './Help'
 
-const field =
-  'h-12 w-full rounded-xl border border-[#d8c7a7] bg-white px-4 text-[14.5px] text-[#2c293e] outline-none transition-shadow placeholder:text-[#988c7b] focus:border-[#d18f2b] focus:ring-3 focus:ring-[#ffb545]/30'
-
 export default function Auth() {
   const { signIn, signUp, go } = useApp()
   const [mode, setMode] = useState<'signin' | 'signup'>(
@@ -39,10 +36,10 @@ export default function Auth() {
   }
 
   return (
-    <div className="grid min-h-dvh bg-[#fffbf2] lg:grid-cols-[46%_1fr]">
+    <div className="row g-0 min-vh-100 bg-body">
       {/* Left: Golden learning journey showcase */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden p-10 xl:p-14 lg:flex">
-        <div className="absolute inset-0 overflow-hidden">
+      <aside className="col-lg-5 position-relative d-none d-lg-flex flex-column justify-content-between overflow-hidden p-5">
+        <div className="amber-backdrop">
           <Stage w={960} h={960} anchor="top-left">
             <AmberLayers offsetX={-180} />
           </Stage>
@@ -51,138 +48,128 @@ export default function Auth() {
         <button
           type="button"
           onClick={() => go('landing')}
-          className="relative z-10 w-fit cursor-pointer transition-transform hover:scale-[1.02]"
+          className="btn border-0 p-0 position-relative align-self-start"
           aria-label="Back to landing"
         >
           <Wordmark />
         </button>
 
-        <div className="relative z-10 my-auto max-w-[500px] py-8">
-          <h2 className="text-[44px] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#2c293e] xl:text-[52px]">
-            Ready to <span className="text-[#fffaf0]">Track, Earn, and Ace it?</span>
+        <div className="auth-pitch position-relative my-auto py-4">
+          <h2>
+            Ready to <span className="text-light">Track, Earn, and Ace it?</span>
           </h2>
-          <p className="mt-4 max-w-[430px] text-[16px] leading-relaxed text-[#5e4727]">
+          <p className="mt-3 fs-6">
             Begin your academic adventure with Gradey—track grades, level up your study habits, and conquer every semester.
           </p>
 
-          <div className="relative mt-10 flex items-end gap-5">
+          <div className="d-flex flex-wrap align-items-end gap-3 mt-5">
             <div className="anim-float-slow">
-              <div className="-rotate-3">
+              <div style={{ transform: 'rotate(-3deg)' }}>
                 <ProgressGlance compact />
               </div>
             </div>
-            <div className="anim-float-alt mb-4">
-              <div className="rotate-3">
+            <div className="anim-float-alt mb-3">
+              <div style={{ transform: 'rotate(3deg)' }}>
                 <XpChip />
               </div>
             </div>
           </div>
         </div>
 
-        <p className="relative z-10 text-[12px] font-semibold text-[#5e4727]/75">Gradey® 2026</p>
+        <p className="position-relative small fw-semibold">Gradey® 2026</p>
       </aside>
 
       {/* Right: Clean auth form */}
-      <div className="relative flex min-h-dvh flex-col px-5 sm:px-10">
-        <div className="flex items-center justify-between gap-3 pt-6 lg:justify-end lg:pr-6 lg:pt-8">
-          <button type="button" onClick={() => go('landing')} aria-label="Gradey home" className="cursor-pointer lg:hidden">
-            <Wordmark className="h-9" />
+      <div className="col-lg-7 d-flex flex-column px-3 px-sm-5 py-4">
+        <div className="d-flex align-items-center justify-content-between justify-content-lg-end gap-3">
+          <button type="button" onClick={() => go('landing')} aria-label="Gradey home" className="btn border-0 p-0 d-lg-none">
+            <Wordmark />
           </button>
-          <p className="text-[13.5px] text-[#77664f]">
+          <p className="text-end text-body-secondary">
             {signup ? 'Already have an account?' : 'New to Gradey?'}{' '}
-            <button
-              type="button"
-              onClick={() => switchMode(signup ? 'signin' : 'signup')}
-              className="ml-1 cursor-pointer font-semibold text-[#2c293e] underline underline-offset-3 hover:text-[#f77d31]"
-            >
+            <button type="button" onClick={() => switchMode(signup ? 'signin' : 'signup')} className="btn btn-link p-0 align-baseline">
               {signup ? 'Log in' : 'Create an account'}
             </button>
           </p>
         </div>
 
-        <form onSubmit={submit} key={mode} className="anim-page-in mx-auto flex w-full max-w-[430px] flex-1 flex-col justify-center py-8">
-          <div className="flex items-start justify-between gap-4">
+        <form onSubmit={submit} key={mode} className="auth-form m-auto py-4 anim-page-in">
+          <div className="d-flex align-items-start justify-content-between gap-3">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#8b6532]">Hola! Hello! Kamusta!</p>
-              <h1 className="mt-3 text-[34px] font-extrabold leading-[1.1] tracking-[-0.03em] sm:text-[40px]">
-                <span className="block text-[#f59e0b]">{signup ? 'Join' : 'Welcome to'}</span>
-                <span className="block text-[#f77d31]">Gradey!</span>
+              <p className="eyebrow">Hola! Hello! Kamusta!</p>
+              <h1 className="auth-title mt-2">
+                <span className="d-block">{signup ? 'Join' : 'Welcome to'}</span>
+                <span className="d-block">Gradey!</span>
               </h1>
-              <p className="mt-2.5 text-[15px] text-[#77664f]">
+              <p className="mt-2 text-body-secondary">
                 {signup ? 'Start at Level 0 and choose your class.' : 'Ready when you are, friend.'}
               </p>
             </div>
-            <img
-              alt=""
-              aria-hidden
-              className="pixelated hidden h-28 w-auto shrink-0 object-contain sm:block"
-              src="/images/loading/gradey-bounce.gif"
-            />
+            <img alt="" aria-hidden height={112} className="pixelated d-none d-sm-block" src="/images/loading/gradey-bounce.gif" />
           </div>
 
-          <div className="mt-7 flex flex-col gap-4">
+          <div className="vstack gap-3 mt-4">
             {signup && (
-              <label className="flex flex-col gap-1.5">
-                <span className="text-[13.5px] font-semibold text-[#2c293e]">Username</span>
+              <div>
+                <label htmlFor="auth-username" className="form-label">
+                  Username
+                </label>
                 <input
+                  id="auth-username"
                   required
                   autoComplete="username"
                   placeholder="e.g. GradeyHero_26"
                   value={form.username}
                   onChange={set('username')}
-                  className={field}
+                  className="form-control form-control-lg"
                 />
-              </label>
+              </div>
             )}
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[13.5px] font-semibold text-[#2c293e]">
+            <div>
+              <label htmlFor="auth-email" className="form-label">
                 {signup ? 'Email address' : 'Email or username'}
-              </span>
+              </label>
               <input
+                id="auth-email"
                 required
                 type={signup ? 'email' : 'text'}
                 autoComplete={signup ? 'email' : 'username'}
                 placeholder={signup ? 'you@example.com' : 'you@example.com or username'}
                 value={form.email}
                 onChange={set('email')}
-                className={field}
+                className="form-control form-control-lg"
               />
-            </label>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[13.5px] font-semibold text-[#2c293e]">Password</span>
+            </div>
+            <div>
+              <div className="d-flex align-items-baseline justify-content-between">
+                <label htmlFor="auth-password" className="form-label">
+                  Password
+                </label>
                 {!signup && (
-                  <button
-                    type="button"
-                    onClick={() => setNotice((n) => !n)}
-                    className="cursor-pointer text-[12.5px] font-medium text-[#7c603a] hover:underline"
-                  >
+                  <button type="button" onClick={() => setNotice((n) => !n)} className="btn btn-link btn-sm p-0">
                     Forgot password?
                   </button>
                 )}
               </div>
-              <div className="relative">
+              <div className="input-group">
                 <input
+                  id="auth-password"
                   required
                   type={showPw ? 'text' : 'password'}
                   autoComplete={signup ? 'new-password' : 'current-password'}
                   placeholder={signup ? 'At least 6 characters' : 'Enter your password'}
                   value={form.password}
                   onChange={set('password')}
-                  className={`${field} pr-16`}
+                  className="form-control form-control-lg"
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPw((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer rounded-md px-2 py-1 text-[12px] font-semibold text-[#77664f] hover:text-[#2c293e]"
-                >
+                <button type="button" onClick={() => setShowPw((v) => !v)} className="btn btn-light">
                   {showPw ? 'Hide' : 'Show'}
                 </button>
               </div>
               {notice && (
-                <p className="mt-1 rounded-xl border border-[#e7cf9a] bg-[#fff5d8] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#6c5637]">
+                <p className="alert alert-warning mt-2">
                   Need help resetting your password? Email{' '}
-                  <a className="font-semibold underline" href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('[Gradey] Password reset')}`}>
+                  <a className="alert-link" href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('[Gradey] Password reset')}`}>
                     {SUPPORT_EMAIL}
                   </a>{' '}
                   from your account email.
@@ -192,45 +179,33 @@ export default function Auth() {
           </div>
 
           {error && (
-            <p role="alert" className="mt-4 rounded-xl border border-[#e5aba0] bg-[#fbe9e5] px-3.5 py-2.5 text-[13px] font-medium text-[#8a261a]">
+            <p role="alert" className="alert alert-danger mt-3 fw-medium">
               {error}
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="mt-6 h-12 w-full cursor-pointer rounded-xl bg-[#2c293e] text-[14.5px] font-semibold text-white shadow-[0_8px_20px_rgba(44,41,62,0.2)] transition-all hover:-translate-y-0.5 hover:bg-[#383450] active:scale-[0.98] disabled:opacity-60"
-          >
+          <button type="submit" disabled={busy} className="btn btn-dark btn-lg w-100 mt-4">
             {busy ? 'Please wait…' : signup ? 'Create account' : 'Log in'}
           </button>
 
-          <div className="my-5 flex items-center gap-3">
-            <span className="h-px flex-1 bg-[#e5dbc8]" />
-            <span className="text-[12.5px] text-[#8a7960]">or</span>
-            <span className="h-px flex-1 bg-[#e5dbc8]" />
+          <div className="d-flex align-items-center gap-3 my-3">
+            <hr className="flex-grow-1 m-0" />
+            <span className="small text-body-tertiary">or</span>
+            <hr className="flex-grow-1 m-0" />
           </div>
 
-          <button
-            type="button"
-            onClick={() => switchMode(signup ? 'signin' : 'signup')}
-            className="h-12 w-full cursor-pointer rounded-xl border border-[#d8c7a7] bg-white text-[14px] font-semibold text-[#2c293e] transition-colors hover:bg-[#fff6df]"
-          >
+          <button type="button" onClick={() => switchMode(signup ? 'signin' : 'signup')} className="btn btn-light btn-lg w-100">
             {signup ? 'Log in to an existing account' : 'Create a new student account'}
           </button>
 
-          <p className="mt-6 text-center text-[12px] leading-relaxed text-[#8a7960]">
+          <p className="mt-4 text-center small text-body-tertiary">
             By continuing, you agree to our Terms of Service and Privacy Policy.
           </p>
         </form>
 
-        <div className="mx-auto w-full max-w-[430px] pb-8">
-          <button
-            type="button"
-            onClick={() => go('landing')}
-            className="cursor-pointer text-[13px] font-medium text-[#77664f] hover:text-[#2c293e]"
-          >
-            ← <span className="underline underline-offset-2">Back to home</span>
+        <div className="auth-form mx-auto">
+          <button type="button" onClick={() => go('landing')} className="btn btn-link btn-sm p-0">
+            ← Back to home
           </button>
         </div>
       </div>

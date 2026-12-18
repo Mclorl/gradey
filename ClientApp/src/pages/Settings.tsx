@@ -52,23 +52,21 @@ function mapInitialTab(raw?: string): Section {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-[#e6d3ad] bg-[#fffdf7]">
-      <h3 className="border-b border-[#efe2c6] px-6 py-4 text-[17.5px] font-bold tracking-[-0.015em] text-[#2c293e]">
-        {title}
-      </h3>
-      <div className="flex flex-col gap-5 p-6">{children}</div>
+    <section className="card">
+      <h3 className="card-header h4">{title}</h3>
+      <div className="card-body vstack gap-4">{children}</div>
     </section>
   )
 }
 
 function Row({ label, desc, children }: { label: string; desc?: string; children?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="text-[14.5px] font-semibold text-[#2c293e]">{label}</p>
-        {desc && <p className="mt-0.5 text-[13px] leading-relaxed text-[#7c6a50]">{desc}</p>}
+    <div className="row align-items-center g-2">
+      <div className="col-sm">
+        <p className="fw-semibold">{label}</p>
+        {desc && <p className="small text-body-tertiary">{desc}</p>}
       </div>
-      {children && <div className="flex shrink-0 flex-wrap items-center gap-3">{children}</div>}
+      {children && <div className="col-sm-auto d-flex flex-wrap align-items-center gap-2">{children}</div>}
     </div>
   )
 }
@@ -104,16 +102,16 @@ function NumBox({
       onChange={(e) => setT(e.target.value.replace(/[^0-9.]/g, ''))}
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && commit()}
-      className="h-9 shrink-0 rounded-xl border border-[#d6c29d] bg-white px-2.5 text-center text-[14px] font-semibold tabular-nums text-[#2c293e] outline-none focus:border-[#c88d32] focus:ring-3 focus:ring-[#ffb545]/30"
+      className="form-control flex-shrink-0 px-1 text-center fw-semibold"
       style={{ width: w }}
     />
   )
 }
 
 const OptCheck = ({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) => (
-  <label className="flex cursor-pointer items-center gap-2.5">
+  <label className="d-flex align-items-center gap-2">
     <Check on={on} onChange={onChange} label={label} />
-    <span className="text-[13.5px] font-medium text-[#5e4d37]">{label}</span>
+    <span>{label}</span>
   </label>
 )
 
@@ -125,55 +123,52 @@ export default function Settings() {
   const title = GROUPS.flatMap((g) => g.items).find((i) => i.id === section)!.label
 
   return (
-    <div className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col gap-6 px-4 pb-16 pt-7 sm:px-8 sm:pt-10">
+    <div className="container-xxl vstack gap-4 px-3 px-sm-4 pt-4 pt-sm-5 pb-5">
       <div>
-        <h1 className="text-[28px] font-extrabold tracking-[-0.025em] text-[#2c293e] sm:text-[32px]">Settings</h1>
-        <p className="mt-1 text-[14.5px] text-[#66563c]">Personalize your account, grading preferences, Pomodoro sessions, and visual effects.</p>
+        <h1>Settings</h1>
+        <p className="mt-1 text-body-secondary">Personalize your account, grading preferences, Pomodoro sessions, and visual effects.</p>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
+      <div className="row g-4">
         {/* Clean Sidebar Navigation */}
-        <nav
-          aria-label="Settings sections"
-          className="flex flex-col gap-5 rounded-2xl border border-[#e6d3ad] bg-[#fff4d6] p-4 lg:sticky lg:top-[102px]"
-        >
-          {GROUPS.map((g) => (
-            <div key={g.label} className="flex flex-col gap-1">
-              <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[#84561b]">{g.label}</p>
-              <div className="flex flex-wrap gap-1 lg:flex-col">
-                {g.items.map((i) => {
-                  const active = section === i.id
-                  return (
-                    <button
-                      key={i.id}
-                      type="button"
-                      aria-current={active ? 'page' : undefined}
-                      onClick={() => setSection(i.id)}
-                      className={`cursor-pointer rounded-xl px-3.5 py-2.5 text-left text-[14.5px] font-semibold transition-all ${
-                        active
-                          ? 'bg-[#2c293e] text-[#fffbf2] shadow-xs'
-                          : 'text-[#524636] hover:bg-[#ffebb8] hover:text-[#2c293e]'
-                      }`}
-                    >
-                      {i.label}
-                    </button>
-                  )
-                })}
-              </div>
+        <div className="col-lg-3">
+          <nav aria-label="Settings sections" className="card settings-nav bg-primary-subtle">
+            <div className="card-body vstack gap-3 p-3">
+              {GROUPS.map((g) => (
+                <div key={g.label}>
+                  <p className="eyebrow mb-1 px-2">{g.label}</p>
+                  <div className="nav nav-pills flex-lg-column gap-1">
+                    {g.items.map((i) => {
+                      const active = section === i.id
+                      return (
+                        <button
+                          key={i.id}
+                          type="button"
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => setSection(i.id)}
+                          className={`nav-link text-start ${active ? 'active' : ''}`}
+                        >
+                          {i.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
-        </nav>
+          </nav>
+        </div>
 
         {/* Main Content Area */}
-        <main key={section} className="anim-page-in flex min-w-0 flex-col gap-5">
-          <h2 className="text-[22px] font-bold tracking-[-0.02em] text-[#2c293e]">{title}</h2>
+        <main key={section} className="col-lg-9 d-flex flex-column gap-3 anim-page-in">
+          <h2>{title}</h2>
 
           {section === 'general' && (
             <>
               <Group title="Notifications & Reminders">
                 <div>
-                  <p className="text-[14.5px] font-semibold text-[#2c293e]">Notify me about…</p>
-                  <div className="mt-3 grid max-w-[480px] grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                  <p className="fw-semibold">Notify me about…</p>
+                  <div className="row row-cols-1 row-cols-sm-2 g-2 mt-1 settings-checks">
                     <OptCheck label="Task deadlines" on={st.notifyDeadline} onChange={(v) => set('notifyDeadline', v)} />
                     <OptCheck label="Achievements" on={st.notifyAchievements} onChange={(v) => set('notifyAchievements', v)} />
                     <OptCheck label="Upcoming exams" on={st.notifyExam} onChange={(v) => set('notifyExam', v)} />
@@ -203,7 +198,7 @@ export default function Settings() {
                 <Row label="Language" desc="Choose your preferred interface language">
                   <Select
                     ariaLabel="Language"
-                    className="w-[210px]"
+                    className="settings-control"
                     value={st.language}
                     onChange={(v) => set('language', v)}
                     options={['English', 'Filipino', 'Español'].map((l) => ({ value: l, label: l }))}
@@ -212,7 +207,7 @@ export default function Settings() {
                 <Row label="Time zone" desc="Used for streaks and daily quest resets">
                   <Select
                     ariaLabel="Time zone"
-                    className="w-[210px]"
+                    className="settings-control"
                     value={st.timeZone}
                     onChange={(v) => set('timeZone', v)}
                     options={Array.from(
@@ -232,7 +227,7 @@ export default function Settings() {
                 <Row label="Date format" desc="How deadlines and logs are displayed">
                   <Select
                     ariaLabel="Date format"
-                    className="w-[210px]"
+                    className="settings-control"
                     value={st.dateFormat}
                     onChange={(v) => set('dateFormat', v as S['dateFormat'])}
                     options={[
@@ -249,7 +244,7 @@ export default function Settings() {
                 <Row label="Default startup page" desc="Screen that opens when you sign in to Gradey">
                   <Select
                     ariaLabel="Default startup page"
-                    className="w-[210px]"
+                    className="settings-control"
                     value={st.startupPage}
                     onChange={(v) => set('startupPage', v as S['startupPage'])}
                     options={[
@@ -263,7 +258,7 @@ export default function Settings() {
                 <Row label="Completed tasks display" desc="Choose how finished tasks behave in your TO-DO list">
                   <Select
                     ariaLabel="Completed tasks display"
-                    className="w-[210px]"
+                    className="settings-control"
                     value={st.completedDisplay}
                     onChange={(v) => set('completedDisplay', v as S['completedDisplay'])}
                     options={[
@@ -316,6 +311,7 @@ export default function Settings() {
               <Row label="Quests per day" desc="Daily Quests pair automatically with your Smart Suggestions">
                 <Select
                   ariaLabel="Quests per day"
+                  className="settings-control"
                   value={String(st.questsPerDay)}
                   onChange={(v) => set('questsPerDay', Number(v))}
                   options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} quest${n > 1 ? 's' : ''}` }))}
@@ -324,6 +320,7 @@ export default function Settings() {
               <Row label="EXP per quest" desc="Experience points earned for each completed Daily Quest">
                 <Select
                   ariaLabel="EXP per quest"
+                  className="settings-control"
                   value={String(st.questExp)}
                   onChange={(v) => set('questExp', Number(v))}
                   options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `+${n} EXP` }))}
@@ -335,7 +332,7 @@ export default function Settings() {
               <Row label="Streak reminders" desc="Remind you before your daily study streak resets">
                 <Toggle label="Streak reminders" on={st.streakReminders} onChange={(v) => set('streakReminders', v)} />
               </Row>
-              <p className="rounded-xl bg-[#f7eedb] px-4 py-2.5 text-[12.5px] italic text-[#6d593e]">
+              <p className="rounded-2 bg-body-secondary px-3 py-2 small fst-italic text-body-secondary">
                 Journey levels award +4 EXP and final castle checks award +7 EXP upon completion. Every 10 EXP levels you up (+2 HP, +1 Mana).
               </p>
             </Group>
@@ -415,6 +412,7 @@ function AcademicPanel() {
         <Row label="Grading scale" desc="Choose how averages are formatted across Gradey">
           <Select
             ariaLabel="Grading scale"
+            className="settings-control"
             value={st.gradeSystem}
             onChange={(v) => set('gradeSystem', v as S['gradeSystem'])}
             options={[
@@ -425,29 +423,25 @@ function AcademicPanel() {
           />
         </Row>
 
-        <div className="flex flex-col gap-3 border-t border-[#efe2c6] pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-[14.5px] font-semibold text-[#2c293e]">Computation weights</p>
-              <p className="text-[13px] text-[#7c6a50]">Customize default or per-subject category weights</p>
-            </div>
+        <div className="border-top pt-3 vstack gap-3">
+          <Row label="Computation weights" desc="Customize default or per-subject category weights">
             <Select
               ariaLabel="Subject for computation weight"
+              className="settings-control"
               value={weightTarget}
               onChange={setWeightTarget}
               options={subjectOptions({ value: DEFAULT_KEY, label: 'Default (new subjects)' })}
             />
-          </div>
+          </Row>
 
-          <div className="grid max-w-[540px] gap-2.5 sm:grid-cols-2">
+          <div className="row row-cols-1 row-cols-md-2 g-2">
             {rows.map((r, i) => (
-              <div key={r.id} className="flex items-center gap-2">
-                <input
+              <div key={r.id} className="col d-flex align-items-center gap-2">
+                <Input
                   aria-label="Category name"
                   value={r.name}
                   onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
                   onBlur={() => commitWeights(rows)}
-                  className="h-9 min-w-0 flex-1 rounded-xl border border-[#e3cfa9] bg-white px-2.5 text-[13.5px] font-medium text-[#2c293e] outline-none focus:border-[#c88d32]"
                 />
                 <NumBox
                   label={`${r.name} weight`}
@@ -455,30 +449,28 @@ function AcademicPanel() {
                   value={r.weight}
                   onCommit={(v) => commitWeights(rows.map((x, j) => (j === i ? { ...x, weight: v } : x)))}
                 />
-                <span className="text-[13px] text-[#8a7960]">%</span>
+                <span className="text-body-tertiary">%</span>
                 {rows.length > 1 && (
                   <button
                     type="button"
                     aria-label={`Remove ${r.name}`}
                     onClick={() => commitWeights(rows.filter((_, j) => j !== i))}
-                    className="cursor-pointer text-base text-[#8a7960] hover:text-[#b8432e]"
-                  >
-                    ×
-                  </button>
+                    className="btn-close"
+                  />
                 )}
               </div>
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <Btn
               v="chip"
-              className="!py-1.5 !text-[12.5px]"
+              size="sm"
               onClick={() => setRows([...rows, { id: uid(), name: 'New category', weight: Math.max(0, 100 - total) }])}
             >
               + Add category
             </Btn>
-            <p className={`text-[12.5px] font-semibold ${valid ? 'text-[#286947]' : 'text-[#b8432e]'}`}>
+            <p className={`small fw-semibold ${valid ? 'text-success' : 'text-danger'}`}>
               Total: {total}% {valid ? '✓' : '(must equal 100%)'}
             </p>
           </div>
@@ -489,21 +481,24 @@ function AcademicPanel() {
         <Row label="Current semester & school year">
           <Input
             aria-label="Semester"
-            className="!w-[140px] !py-2"
+            className="w-auto"
+            size={14}
             value={st.semesterLabel}
             onChange={(e) => set('semesterLabel', e.target.value)}
           />
-          <div className="flex items-center gap-1.5">
+          <div className="d-flex align-items-center gap-2">
             <Input
               aria-label="School year start"
-              className="!w-[78px] !py-2 text-center"
+              className="w-auto text-center"
+              size={5}
               value={y1 ?? ''}
               onChange={(e) => set('schoolYear', `${e.target.value}–${y2 ?? ''}`)}
             />
-            <span className="text-[#8a7960]">–</span>
+            <span className="text-body-tertiary">–</span>
             <Input
               aria-label="School year end"
-              className="!w-[78px] !py-2 text-center"
+              className="w-auto text-center"
+              size={5}
               value={y2 ?? ''}
               onChange={(e) => set('schoolYear', `${y1 ?? ''}–${e.target.value}`)}
             />
@@ -513,6 +508,7 @@ function AcademicPanel() {
         <Row label="Target grade goal" desc="Customize for the whole semester or a specific course">
           <Select
             ariaLabel="Target goal scope"
+            className="settings-control"
             value={goalTarget}
             onChange={setGoalTarget}
             options={subjectOptions({ value: SEMESTER_KEY, label: 'Whole semester' })}
@@ -534,7 +530,7 @@ function AcademicPanel() {
               toast(`Target goal updated to ${v}%`)
             }}
           />
-          <span className="rounded-xl bg-[#f7eedb] px-3 py-1.5 text-[13px] font-semibold tabular-nums text-[#2c293e]">
+          <span className="badge badge-lg bg-body-secondary text-body">
             Current: {formatGrade(finalGrade, st.gradeSystem)}
           </span>
         </Row>
@@ -571,21 +567,21 @@ function AccountPanel() {
     <>
       <Group title="Profile">
         <Row label="Display name" desc="Shown on your profile, friends list, and leaderboard">
-          <Input aria-label="Display name" className="!w-[250px]" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input aria-label="Display name" className="settings-control" value={name} onChange={(e) => setName(e.target.value)} />
         </Row>
         <Row label="Username" desc="Friends find you by this handle">
           <Input
             aria-label="Username"
-            className="!w-[250px]"
+            className="settings-control"
             value={username}
             onChange={(e) => setUsername(e.target.value.replace(/^@/, ''))}
           />
         </Row>
         <Row label="Email address" desc="Used to sign in to Gradey">
-          <Input aria-label="Email" type="email" className="!w-[250px]" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input aria-label="Email" type="email" className="settings-control" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Row>
-        {err && <p className="text-[13.5px] font-medium text-[#b8432e]">{err}</p>}
-        <div className="flex justify-end">
+        {err && <p className="fw-medium text-danger">{err}</p>}
+        <div className="text-end">
           <Btn
             onClick={() => {
               if (!/^[a-zA-Z0-9_.]{3,20}$/.test(username)) {
@@ -609,7 +605,7 @@ function AccountPanel() {
           <Input
             aria-label="Current password"
             type="password"
-            className="!w-[250px]"
+            className="settings-control"
             value={pw.cur}
             onChange={(e) => setPw({ ...pw, cur: e.target.value })}
           />
@@ -618,12 +614,12 @@ function AccountPanel() {
           <Input
             aria-label="New password"
             type="password"
-            className="!w-[250px]"
+            className="settings-control"
             value={pw.next}
             onChange={(e) => setPw({ ...pw, next: e.target.value })}
           />
         </Row>
-        <div className="flex justify-end">
+        <div className="text-end">
           <Btn
             v="ghost"
             disabled={!pw.cur || !pw.next}
@@ -637,7 +633,7 @@ function AccountPanel() {
             Update password
           </Btn>
         </div>
-        <div className="border-t border-[#efe2c6] pt-4">
+        <div className="border-top pt-4">
           <Row label="Delete account" desc="Permanently remove your account, grades, journeys, and saved progress">
             <Btn v="danger" onClick={() => setConfirmDelete(true)}>
               Delete account
@@ -653,22 +649,23 @@ function AccountPanel() {
           onClose={() => setConfirmDelete(false)}
           width={450}
           description="This permanently removes your account and every piece of saved progress. This action cannot be undone."
-        >
-          <div className="flex justify-between">
-            <Btn v="ghost" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </Btn>
-            <Btn
-              v="danger"
-              onClick={() => {
-                deleteAccount(account.id)
-                signOut()
-              }}
-            >
-              Delete forever
-            </Btn>
-          </div>
-        </Dialog>
+          footer={
+            <>
+              <Btn v="ghost" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </Btn>
+              <Btn
+                v="danger"
+                onClick={() => {
+                  deleteAccount(account.id)
+                  signOut()
+                }}
+              >
+                Delete forever
+              </Btn>
+            </>
+          }
+        />
       )}
     </>
   )

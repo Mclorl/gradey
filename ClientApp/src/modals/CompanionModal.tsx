@@ -11,20 +11,12 @@ const PRESETS = [5, 7, 9, MAX_LEVELS]
 
 function Step({ n, label, on }: { n: string; label: string; on: boolean }) {
   return (
-    <div
-      className={`flex flex-1 items-center gap-2.5 rounded-xl border px-3.5 py-2.5 transition-colors duration-200 ${
-        on ? 'border-[#c48b2d] bg-[#ffdf94] text-[#2c293e]' : 'border-[#e3cfa9] bg-[#fffdf7] text-[#8a7960]'
-      }`}
-    >
-      <span
-        className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ${
-          on ? 'bg-[#2c293e] text-[#ffd470]' : 'bg-[#f4e8cd] text-[#8a7960]'
-        }`}
-      >
+    <div className={`d-flex flex-fill align-items-center gap-2 rounded-2 border px-3 py-2 ${on ? 'bg-primary-subtle border-primary' : 'bg-body-tertiary text-body-tertiary'}`}>
+      <span className={`icon-tile icon-tile-xs rounded-circle small fw-bold ${on ? 'bg-dark text-white' : 'bg-body-secondary'}`}>
         {n}
       </span>
-      <span className="text-[13.5px] font-semibold">{label}</span>
-      {on && <span className="ml-auto text-[14px] font-bold text-[#286947]">✓</span>}
+      <span className="fw-semibold">{label}</span>
+      {on && <span className="ms-auto fw-bold text-success">✓</span>}
     </div>
   )
 }
@@ -107,137 +99,131 @@ export default function CompanionModal({
       onClose={onClose}
       width={620}
       description="Choose a subject and topic, then optionally attach reference notes or slides to build your step-by-step study track."
+      footer={
+        <>
+          <p className="small text-body-secondary">{existing ? 'This replaces the active journey for this subject.' : 'One active journey per subject.'}</p>
+          <div className="d-flex gap-2">
+            <Btn v="ghost" onClick={onClose}>
+              Cancel
+            </Btn>
+            <Btn disabled={!subjectReady || busy} onClick={create}>
+              {busy ? 'Building…' : existing ? 'Replace My Track' : 'Create My Track'}
+            </Btn>
+          </div>
+        </>
+      }
     >
-      <div className="flex flex-col gap-2 sm:flex-row">
+      <div className="d-flex flex-column flex-sm-row gap-2">
         <Step n="01" label="Subject & Topic" on={subjectReady} />
         <Step n="02" label="Study Materials" on={materialsReady} />
       </div>
 
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Label>Subject</Label>
-          <Select
-            ariaLabel="Subject"
-            value={subjectId}
-            onChange={(v) => setSubjectId(v)}
-            options={[
-              ...data.subjects.map((s) => ({ value: s.id, label: s.code ? `${s.code} · ${s.name}` : s.name })),
-              { value: NEW, label: '+ New subject…' },
-            ]}
-          />
-          {subjectId === NEW && (
-            <Input
-              autoFocus
-              placeholder="Subject name, e.g. Linear Algebra"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-            />
-          )}
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label>Topic</Label>
+      <div>
+        <Label>Subject</Label>
+        <Select
+          ariaLabel="Subject"
+          value={subjectId}
+          onChange={(v) => setSubjectId(v)}
+          options={[
+            ...data.subjects.map((s) => ({ value: s.id, label: s.code ? `${s.code} · ${s.name}` : s.name })),
+            { value: NEW, label: '+ New subject…' },
+          ]}
+        />
+        {subjectId === NEW && (
           <Input
-            placeholder="e.g. Eigenvalues and eigenvectors, or C# Loops"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
+            autoFocus
+            className="mt-2"
+            placeholder="Subject name, e.g. Linear Algebra"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
           />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label aside={`${levels} levels`}>Track length</Label>
-          <div className="flex flex-wrap gap-1.5">
-            {PRESETS.map((n) => (
-              <Btn key={n} v={!custom && count === n ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => (setCustom(false), setCount(n))}>
-                {n} levels
-              </Btn>
-            ))}
-            <Btn v={custom ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => (setCustom(true), setCustomText(String(count)))}>
-              Custom
-            </Btn>
-          </div>
-          {custom && (
-            <div className="flex items-center gap-2 pt-1">
-              <Input
-                autoFocus
-                type="number"
-                inputMode="numeric"
-                min={MIN_LEVELS}
-                max={MAX_LEVELS}
-                aria-label="Custom number of levels"
-                className="max-w-[110px]"
-                value={customText}
-                onChange={(e) => {
-                  setCustomText(e.target.value)
-                  const n = Number(e.target.value)
-                  setCount(Number.isInteger(n) && n >= MIN_LEVELS && n <= MAX_LEVELS ? n : DEFAULT_LEVELS)
-                }}
-                onBlur={() => setCustomText(String(levels))}
-              />
-              <span className="text-[12px] text-[#6b5c47]">
-                levels ({MIN_LEVELS}–{MAX_LEVELS}, including final castle check)
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label aside={files.length ? `${files.length} file${files.length > 1 ? 's' : ''}` : 'Optional'}>
-            Reference study materials
-          </Label>
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => input.current?.click()}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}
-            onDragOver={(e) => (e.preventDefault(), setOver(true))}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => (e.preventDefault(), setOver(false), add(e.dataTransfer.files))}
-            className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed px-4 py-5 text-center transition-colors ${
-              over ? 'border-[#286947] bg-[#eaf5e6]' : 'border-[#cbb58a] bg-white/75 hover:bg-white'
-            }`}
-          >
-            <span className="text-[14.5px] font-semibold text-[#2c293e]">Drop notes, slides, PDFs, or syllabus</span>
-            <span className="text-[13px] font-medium text-[#84561b] underline underline-offset-3">or browse files</span>
-            <input ref={input} type="file" multiple className="hidden" onChange={(e) => (add(e.target.files), (e.target.value = ''))} />
-          </div>
-
-          {files.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <ul className="flex max-h-[120px] flex-col gap-1.5 overflow-auto">
-                {files.map((f, i) => (
-                  <li key={f.name + f.size} className="flex items-center gap-2 rounded-xl border border-[#e3cfa9] bg-[#fffdf7] px-3 py-2">
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#2c293e]">{f.name}</span>
-                    <span className="text-[12px] text-[#6b5c47]">{formatSize(f.size)}</span>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${f.name}`}
-                      onClick={() => setFiles((p) => p.filter((_, j) => j !== i))}
-                      className="cursor-pointer px-1 text-[#84561b] hover:text-[#b8432e]"
-                    >
-                      ×
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <p className="text-[12px] text-[#7a6443]">
-            Note: Attached files are not automatically checked — please make sure they relate to this lesson.
-          </p>
-        </div>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <p className="text-[12px] text-[#6b5c47]">{existing ? 'This replaces the active journey for this subject.' : 'One active journey per subject.'}</p>
-        <div className="flex gap-2">
-          <Btn v="ghost" onClick={onClose}>
-            Cancel
-          </Btn>
-          <Btn disabled={!subjectReady || busy} onClick={create}>
-            {busy ? 'Building…' : existing ? 'Replace My Track' : 'Create My Track'}
+      <div>
+        <Label>Topic</Label>
+        <Input
+          placeholder="e.g. Eigenvalues and eigenvectors, or C# Loops"
+          value={topic}
+          onChange={(e) => setTopic(e.target.value)}
+        />
+      </div>
+
+      <div>
+        <Label aside={`${levels} levels`}>Track length</Label>
+        <div className="d-flex flex-wrap gap-2">
+          {PRESETS.map((n) => (
+            <Btn key={n} v={!custom && count === n ? 'chipOn' : 'chip'} size="sm" onClick={() => (setCustom(false), setCount(n))}>
+              {n} levels
+            </Btn>
+          ))}
+          <Btn v={custom ? 'chipOn' : 'chip'} size="sm" onClick={() => (setCustom(true), setCustomText(String(count)))}>
+            Custom
           </Btn>
         </div>
+        {custom && (
+          <div className="d-flex align-items-center gap-2 mt-2">
+            <Input
+              autoFocus
+              type="number"
+              inputMode="numeric"
+              min={MIN_LEVELS}
+              max={MAX_LEVELS}
+              aria-label="Custom number of levels"
+              className="w-25"
+              value={customText}
+              onChange={(e) => {
+                setCustomText(e.target.value)
+                const n = Number(e.target.value)
+                setCount(Number.isInteger(n) && n >= MIN_LEVELS && n <= MAX_LEVELS ? n : DEFAULT_LEVELS)
+              }}
+              onBlur={() => setCustomText(String(levels))}
+            />
+            <span className="small text-body-secondary">
+              levels ({MIN_LEVELS}–{MAX_LEVELS}, including final castle check)
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <Label aside={files.length ? `${files.length} file${files.length > 1 ? 's' : ''}` : 'Optional'}>
+          Reference study materials
+        </Label>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => input.current?.click()}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}
+          onDragOver={(e) => (e.preventDefault(), setOver(true))}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => (e.preventDefault(), setOver(false), add(e.dataTransfer.files))}
+          className={`dropzone ${over ? 'dropzone-over' : ''}`}
+        >
+          <p className="fw-semibold">Drop notes, slides, PDFs, or syllabus</p>
+          <p className="small fw-medium text-primary-emphasis text-decoration-underline">or browse files</p>
+          <input ref={input} type="file" multiple className="d-none" onChange={(e) => (add(e.target.files), (e.target.value = ''))} />
+        </div>
+
+        {files.length > 0 && (
+          <ul className="list-unstyled vstack gap-2 mt-2 overflow-auto" style={{ maxHeight: 130 }}>
+            {files.map((f, i) => (
+              <li key={f.name + f.size} className="d-flex align-items-center gap-2 rounded-2 border bg-body-tertiary px-3 py-2">
+                <span className="flex-grow-1 fw-semibold text-truncate">{f.name}</span>
+                <span className="small text-nowrap text-body-secondary">{formatSize(f.size)}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${f.name}`}
+                  onClick={() => setFiles((p) => p.filter((_, j) => j !== i))}
+                  className="btn-close"
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="form-text">
+          Note: Attached files are not automatically checked — please make sure they relate to this lesson.
+        </p>
       </div>
     </Dialog>
   )

@@ -29,10 +29,10 @@ export default function Grades() {
 
   return (
     <PageWrap>
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="d-flex flex-wrap align-items-end justify-content-between gap-3">
         <div>
-          <h1 className="text-[28px] font-extrabold tracking-[-0.025em] text-[#2c293e] sm:text-[32px]">Grades</h1>
-          <p className="mt-1 text-[14.5px] text-[#66563c]">
+          <h1>Grades</h1>
+          <p className="mt-1 text-body-secondary">
             {st.semesterLabel} · {st.schoolYear} · Target {st.targetGoal}%
           </p>
         </div>
@@ -42,7 +42,7 @@ export default function Grades() {
       </div>
 
       {/* KPI Row */}
-      <div className="anim-stagger grid gap-4 sm:grid-cols-3">
+      <div className="row row-cols-1 row-cols-sm-3 g-3 anim-stagger">
         {[
           {
             k: 'Semester average',
@@ -65,21 +65,23 @@ export default function Grades() {
             sub: `${graded.length} with recorded grades`,
           },
         ].map((x) => (
-          <Card key={x.k} className="gradey-card-hover px-5 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#84561b]">{x.k}</p>
-            <p className="mt-1 text-[28px] font-bold tabular-nums text-[#2c293e]">{x.v}</p>
-            <p className="text-[13px] font-medium text-[#6b5c47]">{x.sub}</p>
-          </Card>
+          <div key={x.k} className="col">
+            <Card className="gradey-card-hover h-100" bodyClassName="py-3">
+              <p className="eyebrow">{x.k}</p>
+              <p className="my-1 fs-3 fw-bold lh-sm">{x.v}</p>
+              <p className="small text-body-secondary">{x.sub}</p>
+            </Card>
+          </div>
         ))}
       </div>
 
       {data.subjects.length === 0 && (
-        <Card className="flex flex-col items-center gap-3 px-6 py-14 text-center">
-          <p className="text-[22px] font-bold text-[#2c293e]">No subjects yet</p>
-          <p className="max-w-[380px] text-[14.5px] text-[#6b5c47]">
+        <Card bodyClassName="py-5 text-center">
+          <p className="h2">No subjects yet</p>
+          <p className="mx-auto mt-2 empty-copy text-body-secondary">
             Add your enrolled subjects to start computing weighted grades, tracking attendance, and forecasting required scores.
           </p>
-          <Pill tone="orange" className="mt-2" onClick={() => setM({ kind: 'add' })}>
+          <Pill tone="orange" className="mt-3" onClick={() => setM({ kind: 'add' })}>
             + Add Subject
           </Pill>
         </Card>
@@ -91,72 +93,70 @@ export default function Grades() {
         const req = requiredScore(s, target)
         const tone = CARD_TONES[i % CARD_TONES.length]
         return (
-          <Card key={s.id} className="flex flex-col gap-5 p-6">
+          <Card key={s.id} bodyClassName="vstack gap-3">
             <SectionTitle
               title={s.name}
               sub={`${s.code || 'No course code'} · ${s.units} unit${s.units === 1 ? '' : 's'} · Target ${target}%`}
               right={
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="d-flex flex-wrap align-items-center gap-2">
                   <CountPill>{formatGrade(g, st.gradeSystem)}</CountPill>
-                  <Btn v="ghost" className="!py-1.5 !text-[13px]" onClick={() => setM({ kind: 'details', s })}>
+                  <Btn v="ghost" size="sm" onClick={() => setM({ kind: 'details', s })}>
                     Details
                   </Btn>
-                  <Btn v="ghost" className="!py-1.5 !text-[13px] !text-[#b8432e]" onClick={() => setM({ kind: 'delete', s })}>
+                  <Btn v="ghost" size="sm" className="text-danger" onClick={() => setM({ kind: 'delete', s })}>
                     Delete
                   </Btn>
                 </div>
               }
             />
 
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3">
               {s.categories.map((c) => {
                 const att = /attend/i.test(c.name)
                 const avg = att ? attendanceRate(s) : categoryAvg(c)
                 return (
-                  <div
-                    key={c.id}
-                    className="flex flex-col gap-2 rounded-2xl border p-4"
-                    style={{ background: tone.bg, borderColor: tone.border }}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-[14.5px] font-bold text-[#2c293e]">{c.name}</p>
-                      <span className="rounded-full bg-[#fffaf0] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#685639]">
-                        {c.weight}%
-                      </span>
-                    </div>
-                    <p className="text-[24px] font-bold tabular-nums text-[#2c293e]">
-                      {avg == null ? '—' : `${avg.toFixed(1)}%`}
-                    </p>
-                    <p className="text-[12px] text-[#66563c]">
-                      {att
-                        ? `${s.attendance.length} class${s.attendance.length === 1 ? '' : 'es'} logged`
-                        : `${c.scores.length} score${c.scores.length === 1 ? '' : 's'} recorded`}
-                    </p>
-                    <Btn
-                      v="ghost"
-                      className="mt-auto !bg-white/90 !py-1.5 !text-[12.5px]"
-                      onClick={() => setM(att ? { kind: 'attend', s } : { kind: 'score', s, c })}
+                  <div key={c.id} className="col">
+                    <div
+                      className="d-flex flex-column h-100 rounded-3 p-3"
+                      style={{ background: tone.bg, border: `1px solid ${tone.border}` }}
                     >
-                      {att ? 'Log attendance' : 'Edit scores'}
-                    </Btn>
+                      <div className="d-flex align-items-center justify-content-between gap-2">
+                        <p className="fw-bold text-truncate">{c.name}</p>
+                        <span className="badge rounded-pill bg-body text-body-secondary">{c.weight}%</span>
+                      </div>
+                      <p className="my-1 fs-4 fw-bold">{avg == null ? '—' : `${avg.toFixed(1)}%`}</p>
+                      <p className="mb-3 small text-body-secondary">
+                        {att
+                          ? `${s.attendance.length} class${s.attendance.length === 1 ? '' : 'es'} logged`
+                          : `${c.scores.length} score${c.scores.length === 1 ? '' : 's'} recorded`}
+                      </p>
+                      <Btn
+                        v="ghost"
+                        size="sm"
+                        className="mt-auto"
+                        onClick={() => setM(att ? { kind: 'attend', s } : { kind: 'score', s, c })}
+                      >
+                        {att ? 'Log attendance' : 'Edit scores'}
+                      </Btn>
+                    </div>
                   </div>
                 )
               })}
             </div>
 
             {!s.categories.some((c) => /attend/i.test(c.name)) && (
-              <div className="flex items-center justify-between rounded-xl border border-[#e3cfa9] bg-[#fffdf7] px-4 py-3">
-                <p className="text-[13.5px] font-semibold text-[#2c293e]">
+              <div className="d-flex align-items-center justify-content-between gap-2 rounded-2 border bg-body-tertiary px-3 py-2">
+                <p className="fw-semibold">
                   Attendance: {attendanceRate(s) == null ? '—' : `${attendanceRate(s)!.toFixed(0)}%`}
                 </p>
-                <Btn v="chip" className="!py-1.5 !text-[12.5px]" onClick={() => setM({ kind: 'attend', s })}>
+                <Btn v="chip" size="sm" onClick={() => setM({ kind: 'attend', s })}>
                   Edit attendance
                 </Btn>
               </div>
             )}
 
             {req != null && st.suggestRequiredScore && (
-              <div className="rounded-xl border border-[#e6d1a7] bg-[#fff5d8] px-4 py-2.5 text-[13.5px] font-semibold text-[#7a5018]">
+              <div className="alert alert-warning fw-semibold">
                 {req > 100
                   ? `Reaching ${target}% isn't mathematically possible with the remaining ungraded weight — aim for your best finish.`
                   : req <= 0

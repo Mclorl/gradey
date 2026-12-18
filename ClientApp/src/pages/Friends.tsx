@@ -36,8 +36,8 @@ function people(meId: string, me: UserData): Person[] {
 
 function StreakTag({ days }: { days: number }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#ff683a]/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#d46910]">
-      <img alt="" className="h-3 w-2.5" src="/assets/ca2fc5547b041b46.svg" />
+    <span className="badge rounded-pill streak-badge">
+      <img alt="" width={10} height={12} src="/assets/ca2fc5547b041b46.svg" />
       {days}-Day
     </span>
   )
@@ -52,11 +52,11 @@ function presence(d: UserData) {
 
 function Identity({ p }: { p: Person }) {
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <div className="d-flex flex-grow-1 align-items-center gap-2 overflow-hidden">
       <AvatarBubble avatar={p.data.profile.avatar} size={34} />
-      <div className="min-w-0">
-        <p className="truncate text-[13.5px] font-semibold leading-tight text-[#2c293e]">{p.name}</p>
-        <p className="truncate text-[11px] text-[#8a7960]">
+      <div className="overflow-hidden">
+        <p className="fw-semibold lh-sm text-truncate">{p.name}</p>
+        <p className="small text-truncate text-body-tertiary">
           @{p.username} · Lv {p.level} {className(p.data.profile.classId)}
         </p>
       </div>
@@ -65,8 +65,7 @@ function Identity({ p }: { p: Person }) {
 }
 
 const MEDALS = ['/assets/8d32544f4fff6207.svg', '/assets/973c38ba66c205d3.svg', '/assets/090230f74ee6972f.svg']
-const chipBtn =
-  'inline-flex h-7 cursor-pointer items-center justify-center rounded-full border border-[#2c293e] px-3 text-[11.5px] font-semibold transition-all hover:-translate-y-0.5 active:scale-95'
+const chipBtn = 'btn btn-sm rounded-pill flex-shrink-0'
 
 export default function Friends() {
   const { data, account, update, toast, refresh } = useUser()
@@ -137,18 +136,16 @@ export default function Friends() {
   return (
     <PageWrap>
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="d-flex flex-wrap align-items-end justify-content-between gap-3">
         <div>
-          <h1 className="text-[28px] font-extrabold tracking-[-0.025em] text-[#2c293e] sm:text-[32px]">
-            Friends &amp; Leaderboard
-          </h1>
-          <p className="mt-1 text-[14.5px] text-[#66563c]">
+          <h1>Friends &amp; Leaderboard</h1>
+          <p className="mt-1 text-body-secondary">
             Build your study circle, compare weekly EXP, and keep each other’s streaks alive.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex h-9 items-center gap-2 rounded-full bg-[#2c293e] px-4 text-[13.5px] font-semibold text-[#fffbf4]">
-            <img alt="" className="size-4" src="/assets/d7f157baa7c15c79.svg" />
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <span className="badge badge-lg rounded-pill text-bg-dark d-inline-flex align-items-center gap-2">
+            <img alt="" width={16} height={16} src="/assets/d7f157baa7c15c79.svg" />
             Study Circle: {friends.length} {friends.length === 1 ? 'Friend' : 'Friends'}
           </span>
           <button
@@ -162,7 +159,7 @@ export default function Friends() {
                 toast(text)
               }
             }}
-            className="h-9 cursor-pointer rounded-full border-[1.5px] border-[#2c293e] px-4 text-[13.5px] font-semibold text-[#2c293e] transition-all hover:-translate-y-0.5 hover:bg-[#2c293e]/5"
+            className="btn btn-outline-dark rounded-pill"
           >
             Invite friends
           </button>
@@ -170,19 +167,21 @@ export default function Friends() {
       </div>
 
       {/* 2-Column Content (Figma #491:224) */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="row g-4">
         {/* Left: Friend Lists */}
-        <Card className="flex flex-col gap-5 p-6">
-          <div>
-            <h2 className="text-[21px] font-bold text-[#2c293e]">Friend lists</h2>
-            <p className="text-[13px] text-[#8a7960]">Search classmates by username and send friend requests</p>
-          </div>
+        <div className="col-lg-6">
+          <Card className="h-100" bodyClassName="vstack gap-3">
+            <div>
+              <h2>Friend lists</h2>
+              <p className="small text-body-tertiary">Search classmates by username and send friend requests</p>
+            </div>
 
-          {/* Search bar */}
-          <div className="relative">
-            <div className="flex items-center gap-2.5">
-              <label className="relative flex h-11 flex-1 items-center rounded-xl border border-[#dec89c] bg-white px-3.5 focus-within:border-[#c88d32] focus-within:ring-3 focus-within:ring-[#ffb545]/30">
-                <img alt="" className="size-4 shrink-0 opacity-75" src="/assets/bd8785a2ad7b755d.svg" />
+            {/* Search bar */}
+            <div className="position-relative">
+              <div className="input-group">
+                <span className="input-group-text">
+                  <img alt="" width={16} height={16} src="/assets/bd8785a2ad7b755d.svg" />
+                </span>
                 <input
                   value={q}
                   onChange={(e) => {
@@ -192,72 +191,61 @@ export default function Friends() {
                   onKeyDown={(e) => e.key === 'Enter' && send()}
                   placeholder="Search by username or display name"
                   aria-label="Search by username or display name"
-                  className="ml-2.5 w-full bg-transparent text-[14px] text-[#2c293e] outline-none placeholder:text-[#9c8a70]"
+                  className="form-control"
                 />
-              </label>
-              <button
-                type="button"
-                aria-label="Send friend request"
-                onClick={() => send()}
-                className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[#2c293e] text-lg font-bold text-[#fffdf7] transition-all hover:bg-[#383450] active:scale-95"
-              >
-                +
-              </button>
-            </div>
-
-            {results.length > 0 && (
-              <div className="anim-card-pop absolute left-0 right-14 top-13 z-10 flex flex-col gap-1 rounded-2xl border border-[#cfa864] bg-[#fffaf0] p-2 shadow-xl">
-                {results.map((p) => {
-                  const rel = data.friends.includes(p.id)
-                    ? 'Friends'
-                    : data.outgoing.includes(p.id)
-                      ? 'Requested'
-                      : data.incoming.includes(p.id)
-                        ? 'Accept'
-                        : 'Add'
-                  return (
-                    <div key={p.id} className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 hover:bg-[#f6ead0]">
-                      <Identity p={p} />
-                      <button
-                        type="button"
-                        disabled={rel === 'Friends' || rel === 'Requested'}
-                        onClick={() => send(p)}
-                        className={`${chipBtn} bg-[#2c293e] text-[#fffdf7] disabled:cursor-default disabled:bg-transparent disabled:text-[#6b5c47] disabled:opacity-60`}
-                      >
-                        {rel}
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
-            {msg && <p className="mt-2 text-[13px] font-medium text-[#755a34]">{msg}</p>}
-          </div>
-
-          {/* Pending invites */}
-          <div className="rounded-2xl border border-[#e6d3ad] bg-[#fffdf7] p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-bold text-[#2c293e]">Pending invites ({pending.length})</h3>
-              {pending.length > 2 && (
-                <button
-                  type="button"
-                  onClick={() => setAllPending((v) => !v)}
-                  className="cursor-pointer text-[12px] font-semibold text-[#755a34] hover:underline"
-                >
-                  {allPending ? 'See less' : 'See more'}
+                <button type="button" aria-label="Send friend request" onClick={() => send()} className="btn btn-dark fs-5 lh-1">
+                  +
                 </button>
+              </div>
+
+              {results.length > 0 && (
+                <div className="dropdown-menu show w-100 anim-card-pop" data-bs-popper="static">
+                  {results.map((p) => {
+                    const rel = data.friends.includes(p.id)
+                      ? 'Friends'
+                      : data.outgoing.includes(p.id)
+                        ? 'Requested'
+                        : data.incoming.includes(p.id)
+                          ? 'Accept'
+                          : 'Add'
+                    return (
+                      <div key={p.id} className="dropdown-item d-flex align-items-center justify-content-between gap-2">
+                        <Identity p={p} />
+                        <button
+                          type="button"
+                          disabled={rel === 'Friends' || rel === 'Requested'}
+                          onClick={() => send(p)}
+                          className={`${chipBtn} btn-dark`}
+                        >
+                          {rel}
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
+
+              {msg && <p className="mt-2 fw-medium text-primary-emphasis">{msg}</p>}
             </div>
-            <div className="mt-3 flex flex-col gap-2.5">
-              {pending.length === 0 && sent.length === 0 && (
-                <p className="text-[12.5px] text-[#8a7960]">No pending invites. Search for classmates above.</p>
-              )}
-              {(allPending ? pending : pending.slice(0, 2)).map((p) => (
-                <div key={p.id} className="flex items-center justify-between gap-2">
-                  <Identity p={p} />
-                  <div className="flex shrink-0 gap-1.5">
-                    <button type="button" onClick={() => accept(p)} className={`${chipBtn} bg-[#2c293e] text-[#fffdf7]`}>
+
+            {/* Pending invites */}
+            <div className="rounded-3 border bg-body-tertiary p-3">
+              <div className="d-flex align-items-center justify-content-between">
+                <h3 className="h5">Pending invites ({pending.length})</h3>
+                {pending.length > 2 && (
+                  <button type="button" onClick={() => setAllPending((v) => !v)} className="btn btn-link btn-sm p-0">
+                    {allPending ? 'See less' : 'See more'}
+                  </button>
+                )}
+              </div>
+              <div className="vstack gap-2 mt-2">
+                {pending.length === 0 && sent.length === 0 && (
+                  <p className="small text-body-tertiary">No pending invites. Search for classmates above.</p>
+                )}
+                {(allPending ? pending : pending.slice(0, 2)).map((p) => (
+                  <div key={p.id} className="d-flex align-items-center justify-content-between gap-2">
+                    <Identity p={p} />
+                    <button type="button" onClick={() => accept(p)} className={`${chipBtn} btn-dark`}>
                       Accept
                     </button>
                     <button
@@ -266,147 +254,146 @@ export default function Friends() {
                         update((d) => void (d.incoming = d.incoming.filter((x) => x !== p.id)))
                         patchOther(p.id, (o) => void (o.outgoing = o.outgoing.filter((x) => x !== account.id)))
                       }}
-                      className={`${chipBtn} bg-white text-[#2c293e]`}
+                      className={`${chipBtn} btn-light`}
                     >
                       Decline
                     </button>
                   </div>
-                </div>
-              ))}
-              {sent.map((p) => (
-                <div key={p.id} className="flex items-center justify-between gap-2 opacity-80">
-                  <Identity p={p} />
-                  <span className="text-[11.5px] font-medium text-[#8a7960]">Request sent</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* My Friends */}
-          <div className="flex flex-1 flex-col rounded-2xl border border-[#e6d3ad] bg-[#fffdf7] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[16px] font-bold text-[#2c293e]">My Friends ({friends.length})</h3>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  aria-pressed={unfriend}
-                  onClick={() => setUnfriend((u) => !u)}
-                  className={`${chipBtn} ${unfriend ? 'bg-[#2c293e] text-[#fffdf7]' : 'bg-white text-[#2c293e]'}`}
-                >
-                  {unfriend ? 'Done' : 'Manage'}
-                </button>
-                <label className="flex items-center gap-1.5 text-[12px] text-[#6b5c47]">
-                  Sort:
-                  <select
-                    value={sort}
-                    onChange={(e) => setSort(e.target.value as typeof sort)}
-                    className="cursor-pointer rounded-lg border border-[#e3cfa9] bg-white px-2 py-1 text-[12px] font-semibold text-[#2c293e] outline-none"
-                  >
-                    <option value="streak">Streak</option>
-                    <option value="level">Level</option>
-                    <option value="name">Name</option>
-                  </select>
-                </label>
+                ))}
+                {sent.map((p) => (
+                  <div key={p.id} className="d-flex align-items-center justify-content-between gap-2 opacity-75">
+                    <Identity p={p} />
+                    <span className="small text-nowrap text-body-secondary">Request sent</span>
+                  </div>
+                ))}
               </div>
             </div>
 
-            <div className="gradey-scroll mt-3 flex max-h-[280px] flex-col gap-3 overflow-auto pr-1">
-              {friends.length === 0 && (
-                <p className="py-4 text-[13px] text-[#8a7960]">No friends yet — send a request to build your study circle.</p>
-              )}
-              {friends.map((p) => {
-                const st = presence(p.data)
-                return (
-                  <div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-                    <Identity p={p} />
-                    <span className="hidden sm:block">
-                      <StreakTag days={p.streak} />
-                    </span>
-                    {unfriend ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          update((d) => void (d.friends = d.friends.filter((x) => x !== p.id)))
-                          patchOther(p.id, (o) => void (o.friends = o.friends.filter((x) => x !== account.id)))
-                          toast(`Removed @${p.username}`)
-                        }}
-                        className={`${chipBtn} border-[#b8432e] text-[#b8432e]`}
-                      >
-                        Remove
-                      </button>
-                    ) : (
-                      <span className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] font-medium" style={{ color: st.color }}>
-                        <span className="size-2 rounded-full" style={{ background: st.dot }} />
-                        {st.text}
+            {/* My Friends */}
+            <div className="flex-grow-1 rounded-3 border bg-body-tertiary p-3">
+              <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <h3 className="h5">My Friends ({friends.length})</h3>
+                <div className="d-flex align-items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={unfriend}
+                    onClick={() => setUnfriend((u) => !u)}
+                    className={`${chipBtn} ${unfriend ? 'btn-dark' : 'btn-light'}`}
+                  >
+                    {unfriend ? 'Done' : 'Manage'}
+                  </button>
+                  <label className="d-flex align-items-center gap-2 small text-body-secondary">
+                    Sort:
+                    <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="form-select form-select-sm w-auto">
+                      <option value="streak">Streak</option>
+                      <option value="level">Level</option>
+                      <option value="name">Name</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div className="friend-list gradey-scroll vstack gap-3 mt-3 overflow-auto">
+                {friends.length === 0 && (
+                  <p className="text-body-tertiary">No friends yet — send a request to build your study circle.</p>
+                )}
+                {friends.map((p) => {
+                  const st = presence(p.data)
+                  return (
+                    <div key={p.id} className="d-flex align-items-center gap-2 gap-sm-3">
+                      <Identity p={p} />
+                      <span className="d-none d-sm-block">
+                        <StreakTag days={p.streak} />
                       </span>
-                    )}
-                  </div>
-                )
-              })}
+                      {unfriend ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            update((d) => void (d.friends = d.friends.filter((x) => x !== p.id)))
+                            patchOther(p.id, (o) => void (o.friends = o.friends.filter((x) => x !== account.id)))
+                            toast(`Removed @${p.username}`)
+                          }}
+                          className={`${chipBtn} btn-outline-danger`}
+                        >
+                          Remove
+                        </button>
+                      ) : (
+                        <span className="d-flex align-items-center gap-1 small fw-medium text-nowrap" style={{ color: st.color }}>
+                          <span className="status-dot" style={{ background: st.dot }} />
+                          {st.text}
+                        </span>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        </div>
 
         {/* Right: Multiplayer Leaderboard */}
-        <Card className="flex flex-col gap-5 p-6">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-[21px] font-bold text-[#2c293e]">Multiplayer Leaderboard</h2>
-              <p className="text-[13px] text-[#8a7960]">Weekly XP ranking with active streaks</p>
+        <div className="col-lg-6">
+          <Card className="h-100" bodyClassName="vstack gap-3">
+            <div className="d-flex flex-wrap align-items-start justify-content-between gap-2">
+              <div>
+                <h2>Multiplayer Leaderboard</h2>
+                <p className="small text-body-tertiary">Weekly XP ranking with active streaks</p>
+              </div>
+              <div className="nav nav-pills rounded-pill border bg-body-tertiary p-1">
+                {(['friends', 'everyone'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      setScope(s)
+                      refresh()
+                    }}
+                    className={`nav-link rounded-pill py-1 small text-capitalize ${scope === s ? 'active' : ''}`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex rounded-full border border-[#e3cfa9] bg-[#fffdf7] p-0.5">
-              {(['friends', 'everyone'] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => {
-                    setScope(s)
-                    refresh()
-                  }}
-                  className={`cursor-pointer rounded-full px-3.5 py-1 text-[12px] font-semibold capitalize transition-colors ${
-                    scope === s ? 'bg-[#2c293e] text-[#fffbf4]' : 'text-[#5e4d37] hover:text-[#2c293e]'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </div>
 
-          <div className="overflow-hidden rounded-2xl border border-[#dfcaa0]">
-            <div className="grid grid-cols-[52px_minmax(0,1fr)_84px] items-center bg-[#f1dfb7] px-4 py-2.5 text-[11.5px] font-bold uppercase tracking-wider text-[#4d3c23] sm:grid-cols-[52px_minmax(0,1fr)_96px_84px]">
-              <span>Rank</span>
-              <span>Student</span>
-              <span className="hidden text-center sm:block">Streak</span>
-              <span className="text-right">Weekly XP</span>
+            <div className="ranking gradey-scroll table-responsive rounded-3 border bg-body-tertiary">
+              <table className="table align-middle">
+                <thead>
+                  <tr className="eyebrow">
+                    <th scope="col">Rank</th>
+                    <th scope="col">Student</th>
+                    <th scope="col" className="d-none d-sm-table-cell text-center">
+                      Streak
+                    </th>
+                    <th scope="col" className="text-end">
+                      Weekly XP
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {board.map((p, i) => (
+                    <tr key={p.id} className={p.id === account.id ? 'table-active' : ''}>
+                      <td className="text-center">
+                        {i < 3 ? (
+                          <img alt={`Rank ${i + 1}`} width={32} height={32} src={MEDALS[i]} />
+                        ) : (
+                          <span className="fw-bold">{i + 1}</span>
+                        )}
+                      </td>
+                      <td>
+                        <Identity p={p} />
+                      </td>
+                      <td className="d-none d-sm-table-cell text-center">
+                        <StreakTag days={p.streak} />
+                      </td>
+                      <td className="text-end fw-bold text-nowrap">{p.weekly.toLocaleString()} XP</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <ol className="gradey-scroll max-h-[500px] divide-y divide-[#efe2c6] overflow-auto bg-[#fffdf7]">
-              {board.map((p, i) => (
-                <li
-                  key={p.id}
-                  className={`grid grid-cols-[52px_minmax(0,1fr)_84px] items-center px-4 py-3 sm:grid-cols-[52px_minmax(0,1fr)_96px_84px] ${
-                    p.id === account.id ? 'bg-[#fff3d1]' : ''
-                  }`}
-                >
-                  <span className="flex items-center justify-center">
-                    {i < 3 ? (
-                      <img alt={`Rank ${i + 1}`} className="size-8" src={MEDALS[i]} />
-                    ) : (
-                      <span className="text-[13.5px] font-bold tabular-nums text-[#2c293e]">{i + 1}</span>
-                    )}
-                  </span>
-                  <Identity p={p} />
-                  <span className="hidden justify-center sm:flex">
-                    <StreakTag days={p.streak} />
-                  </span>
-                  <span className="text-right text-[13px] font-bold tabular-nums text-[#2c293e]">
-                    {p.weekly.toLocaleString()} XP
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </Card>
+          </Card>
+        </div>
       </div>
     </PageWrap>
   )

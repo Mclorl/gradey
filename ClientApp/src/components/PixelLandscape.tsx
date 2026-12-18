@@ -36,39 +36,27 @@ export const ABOUT_LANDSCAPE: LandscapeAssets = {
   treesInset: '60.5% -14.25% 0 57.51%',
 }
 
-const Img = ({ src }: { src: string }) => <img alt="" className="absolute inset-0 block size-full max-w-none" src={src} />
-
-export default function PixelLandscape({ a, className = '' }: { a: LandscapeAssets; className?: string }) {
+function Layer({ src, inset, className = '' }: { src: string; inset: string; className?: string }) {
   return (
-    <div aria-hidden className={`pointer-events-none absolute inset-0 overflow-clip ${className}`}>
-      <Img src={a.frame} />
-      <div className="anim-sway-4 absolute inset-[52.98%_0_0_0]">
-        <Img src={a.distantHills} />
-      </div>
-      <div className="anim-sway-8 absolute inset-[77.43%_0_0_0]">
-        <Img src={a.nearHills} />
-      </div>
-      <div className="absolute inset-[74.92%_7.3%_0_40.34%]">
-        <Img src={a.trail} />
-      </div>
-      <div className="anim-sway-14 absolute inset-[12.54%_0.64%_56.11%_54.29%]">
-        <Img src={a.clouds} />
-      </div>
-      <div className="absolute inset-[44.83%_4.29%_20.38%_87.98%]">
-        <Img src={a.castle} />
-      </div>
-      <div className="absolute" style={{ inset: a.treesInset ?? '60.5% 0.21% 0 57.51%' }}>
-        <Img src={a.trees} />
-      </div>
-      <div className="absolute inset-[79.94%_29.72%_11.6%_67.81%]">
-        <Img src={a.flags[0]} />
-      </div>
-      <div className="absolute inset-[73.04%_18.35%_18.5%_79.18%]">
-        <Img src={a.flags[1]} />
-      </div>
-      <div className="absolute inset-[67.71%_11.91%_23.82%_85.62%]">
-        <Img src={a.flags[2]} />
-      </div>
+    <div className={`position-absolute ${className}`} style={{ inset }}>
+      <img alt="" className="d-block w-100 h-100" src={src} />
+    </div>
+  )
+}
+
+export default function PixelLandscape({ a, opacity = 1 }: { a: LandscapeAssets; opacity?: number }) {
+  return (
+    <div aria-hidden className="pixel-landscape" style={{ opacity }}>
+      <Layer src={a.frame} inset="0" />
+      <Layer src={a.distantHills} inset="52.98% 0 0 0" className="anim-sway-4" />
+      <Layer src={a.nearHills} inset="77.43% 0 0 0" className="anim-sway-8" />
+      <Layer src={a.trail} inset="74.92% 7.3% 0 40.34%" />
+      <Layer src={a.clouds} inset="12.54% 0.64% 56.11% 54.29%" className="anim-sway-14" />
+      <Layer src={a.castle} inset="44.83% 4.29% 20.38% 87.98%" />
+      <Layer src={a.trees} inset={a.treesInset ?? '60.5% 0.21% 0 57.51%'} />
+      <Layer src={a.flags[0]} inset="79.94% 29.72% 11.6% 67.81%" />
+      <Layer src={a.flags[1]} inset="73.04% 18.35% 18.5% 79.18%" />
+      <Layer src={a.flags[2]} inset="67.71% 11.91% 23.82% 85.62%" />
     </div>
   )
 }

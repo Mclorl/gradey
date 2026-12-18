@@ -27,7 +27,7 @@ export function Stage({
       ? { left: '50%', top: '50%', transform: `translate(-50%, -50%) scale(${s})` }
       : { left: 0, top: 0, transform: `scale(${s})`, transformOrigin: '0 0' }
   return (
-    <div ref={ref} aria-hidden className="pointer-events-none absolute" style={{ width: w, height: h, ...pos }}>
+    <div ref={ref} aria-hidden className="position-absolute pe-none" style={{ width: w, height: h, ...pos }}>
       {children}
     </div>
   )
@@ -35,49 +35,31 @@ export function Stage({
 
 export function AmberLayers({ offsetX = 0 }: { offsetX?: number }) {
   return (
-    <div
-      className="absolute top-0 h-[960px] w-[1440px] overflow-clip"
-      style={{
-        left: offsetX,
-        backgroundImage: 'linear-gradient(125deg, rgb(255, 198, 76) 8%, rgb(246, 160, 22) 88%)',
-      }}
-    >
-      <div className="anim-drift-cream absolute left-[-700px] top-[40px] flex h-[1456px] w-[2202px] items-center justify-center">
-        <div className="flex-none" style={{ transform: 'matrix(0.9205, 0.3907, -0.3907, 0.9205, 0, 0)' }}>
-          <div className="relative h-[690px] w-[2100px]">
-            <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a9e9770483d3b617.svg" />
-          </div>
+    <div className="amber-layers" style={{ left: offsetX }}>
+      <div className="amber-orb anim-drift-cream" style={{ left: -700, top: 40, width: 2202, height: 1456 }}>
+        <div style={{ transform: 'matrix(0.9205, 0.3907, -0.3907, 0.9205, 0, 0)' }}>
+          <img alt="" width={2100} height={690} src="/assets/a9e9770483d3b617.svg" />
         </div>
       </div>
-      <div className="anim-drift-golden absolute left-[-450px] top-[165px] flex h-[1216px] w-[1986px] items-center justify-center">
-        <div className="flex-none" style={{ transform: 'matrix(0.9781, -0.2079, 0.2079, 0.9781, 0, 0)' }}>
-          <div className="anim-spin-golden relative h-[850px] w-[1850px]">
-            <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/52b785f0843ebb62.svg" />
-          </div>
+      <div className="amber-orb anim-drift-golden" style={{ left: -450, top: 165, width: 1986, height: 1216 }}>
+        <div style={{ transform: 'matrix(0.9781, -0.2079, 0.2079, 0.9781, 0, 0)' }}>
+          <img alt="" width={1850} height={850} className="anim-spin-golden" src="/assets/52b785f0843ebb62.svg" />
         </div>
       </div>
-      <div className="anim-drift-amber absolute left-[142px] top-[-360px] flex h-[1310px] w-[1773px] items-center justify-center">
-        <div className="flex-none" style={{ transform: 'matrix(0.9781, 0.2079, -0.2079, 0.9781, 0, 0)' }}>
-          <div className="relative h-[1000px] w-[1600px]">
-            <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/8c29badbd8b244f6.svg" />
-          </div>
+      <div className="amber-orb anim-drift-amber" style={{ left: 142, top: -360, width: 1773, height: 1310 }}>
+        <div style={{ transform: 'matrix(0.9781, 0.2079, -0.2079, 0.9781, 0, 0)' }}>
+          <img alt="" width={1600} height={1000} src="/assets/8c29badbd8b244f6.svg" />
         </div>
       </div>
-      <div className="anim-drift-halo absolute left-[820px] top-[180px] h-[880px] w-[850px]">
-        <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/8b157c376d2540b1.svg" />
+      <div className="amber-orb anim-drift-halo" style={{ left: 820, top: 180, width: 850, height: 880 }}>
+        <img alt="" width={850} height={880} src="/assets/8b157c376d2540b1.svg" />
       </div>
     </div>
   )
 }
 
-export function Wordmark({ className = '' }: { className?: string }) {
-  return (
-    <img
-      src="/images/brand/gradey-wordmark.png"
-      alt="Gradey"
-      className={`h-10 w-auto select-none object-contain sm:h-11 ${className}`}
-    />
-  )
+export function Wordmark() {
+  return <img src="/images/brand/gradey-wordmark.png" alt="Gradey" className="wordmark" />
 }
 
 export function ProgressGlance({ compact = false }: { compact?: boolean }) {
@@ -92,31 +74,24 @@ export function ProgressGlance({ compact = false }: { compact?: boolean }) {
     [92, '#f77d31'],
   ]
   return (
-    <div
-      className={`relative rounded-[26px] border border-[#fff6df]/90 shadow-[0_22px_36px_-10px_rgba(149,96,20,0.28)] ${
-        compact ? 'w-[300px] p-5' : 'w-[340px] p-6'
-      }`}
-      style={{
-        backgroundImage: 'linear-gradient(120deg, rgba(255, 243, 212, 0.94) 8%, rgba(255, 213, 134, 0.96) 95%)',
-      }}
-    >
-      <div className="flex items-start justify-between">
+    <div className={`glance-card ${compact ? 'p-3' : 'p-4'}`} style={{ width: compact ? 300 : 340 }}>
+      <div className="d-flex align-items-start justify-content-between">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#846232]">Overall Grade</p>
-          <p className="mt-1 text-[48px] font-bold leading-none tracking-[-0.04em] tabular-nums text-[#2c293e]">89.2</p>
+          <p className="eyebrow">Overall Grade</p>
+          <p className="glance-grade">89.2</p>
         </div>
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-[#f77d31] shadow-sm">
-          <img src="/images/brand/gradey-icon.png" alt="" className="size-8 object-contain" />
-        </div>
+        <span className="icon-tile glance-logo">
+          <img src="/images/brand/gradey-icon.png" alt="" width={32} height={32} className="object-fit-contain" />
+        </span>
       </div>
-      <div className="mt-6 flex h-[96px] items-end gap-2">
+      <div className="glance-bars">
         {bars.map(([h, bg], idx) => (
-          <div key={idx} className="flex-1 rounded-lg" style={{ height: `${h}%`, background: bg }} />
+          <div key={idx} style={{ height: `${h}%`, background: bg }} />
         ))}
       </div>
-      <div className="mt-4 flex items-center justify-between text-[12px]">
-        <span className="font-medium text-[#7c5c31]">Strong momentum</span>
-        <span className="font-semibold text-[#286947]">+2.4%</span>
+      <div className="d-flex align-items-center justify-content-between small">
+        <span className="fw-medium text-primary-emphasis">Strong momentum</span>
+        <span className="fw-semibold text-success">+2.4%</span>
       </div>
     </div>
   )
@@ -124,13 +99,13 @@ export function ProgressGlance({ compact = false }: { compact?: boolean }) {
 
 export function XpChip() {
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-[#fff9e8]/90 bg-[#fff2d2]/95 px-3.5 py-2.5 shadow-[0_12px_22px_rgba(148,96,24,0.2)]">
-      <div className="flex size-9 items-center justify-center rounded-xl bg-[#2c293e]">
-        <img alt="" className="size-4" src="/assets/872f1ad3fed33944.svg" />
-      </div>
-      <div className="leading-tight">
-        <p className="text-[12.5px] font-bold tabular-nums text-[#2c293e]">720 XP</p>
-        <p className="text-[10.5px] font-medium text-[#7f6236]">Level 7</p>
+    <div className="xp-chip d-flex align-items-center gap-2 px-3 py-2">
+      <span className="icon-tile icon-tile-sm bg-dark">
+        <img alt="" width={16} height={16} src="/assets/872f1ad3fed33944.svg" />
+      </span>
+      <div className="small lh-sm">
+        <p className="fw-bold">720 XP</p>
+        <p className="text-primary-emphasis">Level 7</p>
       </div>
     </div>
   )

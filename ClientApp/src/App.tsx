@@ -97,7 +97,7 @@ function Shell() {
     if (!data?.settings.keyboardShortcuts) return
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (e.metaKey || e.ctrlKey || e.altKey || t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      if (e.metaKey || e.ctrlKey || e.altKey || t.closest('input:not([type="checkbox"]), textarea, select, [contenteditable="true"], [role="dialog"]')) return
       const k = e.key.toLowerCase()
       if (k === 'g') navigate('grades')
       if (k === 'p') pomo.openStandalone()
@@ -133,13 +133,7 @@ function Shell() {
     }
 
     body = (
-      <div
-        className={
-          page === 'journey'
-            ? 'flex h-dvh w-full flex-col overflow-hidden bg-[#fffbf2]'
-            : 'min-h-dvh w-full bg-gradient-to-b from-[#fffbf2] via-[#fff2d6] to-[#f7e2bc]'
-        }
-      >
+      <div className={`app-shell ${page === 'journey' ? 'app-shell-journey' : ''}`}>
         <Nav onNavigate={navigate} onLogout={() => setLogout(true)} />
         {page === 'journey' ? <Journey withClouds={withClouds} /> : (pages[page as keyof typeof pages] ?? pages.home)}
       </div>

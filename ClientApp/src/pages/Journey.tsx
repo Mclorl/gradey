@@ -157,14 +157,14 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
 
   if (!track) {
     return (
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#2c4a2e]">
-        <img alt="" className="pixelated absolute inset-0 size-full object-cover opacity-55" src="/assets/84d8a.png" />
-        <div className="anim-card-pop relative mx-4 flex max-w-[460px] flex-col items-center gap-3 rounded-2xl border-[3px] border-[#5e422a] bg-[#fff4d6] px-8 py-8 text-center shadow-[0_12px_0_#5e422a]">
-          <p className="font-zilla text-[26px] text-[#3d3328]">NO JOURNEY YET</p>
-          <p className="text-[14.5px] leading-relaxed text-[#524636]">
+      <div className="journey-empty flex-grow-1 d-flex align-items-center justify-content-center p-3">
+        <img alt="" className="pixelated position-absolute top-0 start-0 w-100 h-100 object-fit-cover opacity-50" src="/assets/84d8a.png" />
+        <div className="journey-empty-card anim-card-pop text-center">
+          <p className="font-zilla fs-3">NO JOURNEY YET</p>
+          <p className="my-3 text-body-secondary">
             Create a study track from your subject, topic, and lesson materials. Every subject gets its own leveled learning path.
           </p>
-          <Btn v="emerald" className="mt-2 h-11 px-6 text-[15px]" onClick={() => setCompanion(true)}>
+          <Btn v="emerald" size="lg" onClick={() => setCompanion(true)}>
             Create My Track
           </Btn>
         </div>
@@ -176,7 +176,7 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
   const active = levels.find((l) => l.id === activeId) ?? null
 
   return (
-    <main className="relative min-h-0 flex-1">
+    <main className="journey-stage">
       <JourneyMap
         levels={levels}
         title={track.title}
@@ -195,30 +195,28 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
       />
 
       {/* Journey toolbar */}
-      <div className="absolute left-3 top-3 z-30 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-2xl border-2 border-[#5e422a] bg-[#fff4d6]/95 p-2 shadow-[0_5px_0_#5e422a] backdrop-blur-xs sm:left-5 sm:top-5">
+      <div className="journey-toolbar d-flex flex-wrap align-items-center gap-2 p-2">
         <Select
           ariaLabel="Switch track"
           value={track.id}
           onChange={switchTrack}
-          className="max-w-[220px] !py-1.5 !text-[13.5px]"
+          className="form-select-sm journey-track-select"
           options={data.tracks.map((t) => {
             const s = data.subjects.find((x) => x.id === t.subjectId)
             return { value: t.id, label: s ? (s.code ? `${s.code} · ${s.name}` : s.name) : t.title }
           })}
         />
-        <span className="hidden px-1.5 text-[12px] font-semibold text-[#84561b] sm:inline">
-          {mapVariant(track.mapIndex).name}
-        </span>
-        <Btn v={panel === 'levels' ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => setPanel(panel === 'levels' ? null : 'levels')}>
+        <span className="d-none d-md-inline px-1 small fw-semibold text-primary-emphasis">{mapVariant(track.mapIndex).name}</span>
+        <Btn v={panel === 'levels' ? 'chipOn' : 'chip'} size="sm" onClick={() => setPanel(panel === 'levels' ? null : 'levels')}>
           Levels
         </Btn>
-        <Btn v={panel === 'files' ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => setPanel(panel === 'files' ? null : 'files')}>
+        <Btn v={panel === 'files' ? 'chipOn' : 'chip'} size="sm" onClick={() => setPanel(panel === 'files' ? null : 'files')}>
           Study files
         </Btn>
-        <Btn v={panel === 'badges' ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => setPanel(panel === 'badges' ? null : 'badges')}>
+        <Btn v={panel === 'badges' ? 'chipOn' : 'chip'} size="sm" onClick={() => setPanel(panel === 'badges' ? null : 'badges')}>
           Badges
         </Btn>
-        <Btn v="primary" className="!px-3 !py-1.5" onClick={() => setCompanion(true)} aria-label="New track" title="New track">
+        <Btn size="sm" onClick={() => setCompanion(true)} aria-label="New track" title="New track">
           +
         </Btn>
       </div>
@@ -246,32 +244,26 @@ export default function Journey({ withClouds }: { withClouds: WithClouds }) {
 function FileRow({ f, onRemove }: { f: FileMeta; onRemove?: () => void }) {
   const ext = f.name.includes('.') ? f.name.split('.').pop()!.slice(0, 4).toUpperCase() : 'FILE'
   return (
-    <li className="flex items-center gap-3 rounded-xl border border-[#e3cfa9] bg-white px-3 py-2">
-      <span className="flex h-8 w-10 shrink-0 items-center justify-center rounded-lg bg-[#2c293e] text-[10px] font-bold text-[#ffd470]">
-        {ext}
-      </span>
-      <div className="min-w-0 flex-1">
+    <li className="d-flex align-items-center gap-3 rounded-2 border bg-white px-3 py-2">
+      <span className="file-ext">{ext}</span>
+      <div className="flex-grow-1 overflow-hidden">
         {f.dataUrl || f.stored ? (
           <button
             type="button"
             onClick={() => openFile(f).then((ok) => ok === false && alert('This file is no longer available on this device.'))}
-            className="block w-full cursor-pointer truncate text-left text-[13.5px] font-semibold text-[#286947] underline underline-offset-2"
+            className="btn btn-link d-block w-100 p-0 text-success text-truncate"
           >
             {f.name}
           </button>
         ) : (
-          <p className="truncate text-[13.5px] font-semibold text-[#2c293e]">{f.name}</p>
+          <p className="fw-semibold text-truncate">{f.name}</p>
         )}
-        <p className="text-[11.5px] text-[#7a6d5d]">
+        <p className="small text-body-tertiary">
           {formatSize(f.size)}
           {!f.dataUrl && !f.stored && ' · name only'}
         </p>
       </div>
-      {onRemove && (
-        <button type="button" aria-label={`Remove ${f.name}`} onClick={onRemove} className="cursor-pointer px-1 text-lg text-[#6b5c47] hover:text-[#b8432e]">
-          ×
-        </button>
-      )}
+      {onRemove && <button type="button" aria-label={`Remove ${f.name}`} onClick={onRemove} className="btn-close" />}
     </li>
   )
 }
@@ -306,33 +298,31 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
   const earned = achievements(data).filter((a) => a.earned)
 
   return (
-    <aside className="anim-page-in absolute bottom-3 left-3 top-[78px] z-30 flex w-[min(390px,calc(100%-24px))] flex-col overflow-hidden rounded-2xl border-2 border-[#5e422a] bg-[#fff4d6] shadow-[0_10px_28px_rgba(44,41,62,0.3)] sm:left-5 sm:top-[84px]">
-      <div className="flex items-center justify-between border-b-2 border-dashed border-[#5e422a]/35 px-4 py-3">
-        <h2 className="font-zilla text-[20px] text-[#3d3328]">
+    <aside className="journey-panel d-flex flex-column anim-page-in">
+      <div className="journey-panel-header d-flex align-items-center justify-content-between gap-2 px-3 py-2">
+        <h2 className="font-zilla h3">
           {tab === 'levels' ? 'EDIT LEVELS' : tab === 'files' ? 'STUDY & SUBMITTED FILES' : 'STAGE BADGES'}
         </h2>
-        <button type="button" aria-label="Close panel" onClick={onClose} className="cursor-pointer px-1 text-xl font-bold text-[#5e422a]">
-          ×
-        </button>
+        <button type="button" aria-label="Close panel" onClick={onClose} className="btn-close" />
       </div>
 
-      <div className="gradey-scroll flex-1 overflow-auto p-4">
+      <div className="gradey-scroll flex-grow-1 overflow-auto p-3">
         {tab === 'levels' && (
-          <ol className="flex flex-col gap-2">
+          <ol className="list-unstyled vstack gap-2">
             {track.levels.map((l, i) => {
               const final = i === track.levels.length - 1
               return (
-                <li key={l.id} className={`rounded-xl border bg-white/90 p-3 ${l.done ? 'border-[#8bc087]' : 'border-[#e3cfa9]'}`}>
+                <li key={l.id} className={`rounded-2 border bg-white p-2 px-3 ${l.done ? 'border-success-subtle' : ''}`}>
                   {editing === l.id ? (
-                    <div className="flex flex-col gap-2">
+                    <div className="vstack gap-2">
                       <Input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} aria-label="Level title" />
                       <Input value={draft.task} onChange={(e) => setDraft({ ...draft, task: e.target.value })} aria-label="Level task" />
-                      <div className="flex justify-end gap-2">
-                        <Btn v="ghost" className="!py-1 !text-[12.5px]" onClick={() => setEditing(null)}>
+                      <div className="d-flex justify-content-end gap-2">
+                        <Btn v="ghost" size="sm" onClick={() => setEditing(null)}>
                           Cancel
                         </Btn>
                         <Btn
-                          className="!py-1 !text-[12.5px]"
+                          size="sm"
                           disabled={!draft.title.trim()}
                           onClick={() => {
                             mut((t) => Object.assign(t.levels[i], { title: draft.title.trim(), task: draft.task.trim() }))
@@ -344,11 +334,11 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-start gap-2.5">
-                      <span className="font-zilla w-6 shrink-0 text-[18px] text-[#5e422a]">{final ? '★' : i + 1}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[13.5px] font-semibold text-[#2c293e]">{l.title}</p>
-                        <p className="text-[11.5px] text-[#7a6d5d]">
+                    <div className="d-flex align-items-start gap-2">
+                      <span className="font-zilla level-number">{final ? '★' : i + 1}</span>
+                      <div className="flex-grow-1">
+                        <p className="fw-semibold">{l.title}</p>
+                        <p className="small text-body-tertiary">
                           {STAGE_NAMES[lv[i].stage]} · +{final ? FINAL_EXP : LEVEL_EXP} EXP
                           {l.done ? ' · Completed' : ''}
                         </p>
@@ -359,7 +349,7 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
                           setEditing(l.id)
                           setDraft({ title: l.title, task: l.task })
                         }}
-                        className="cursor-pointer text-[12px] font-semibold text-[#84561b] underline"
+                        className="btn btn-link btn-sm p-0"
                       >
                         Edit
                       </button>
@@ -367,7 +357,7 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
                         <button
                           type="button"
                           onClick={() => confirmDelete(`level “${l.title}”`) && mut((t) => void t.levels.splice(i, 1))}
-                          className="cursor-pointer text-[12px] font-semibold text-[#b8432e] underline"
+                          className="btn btn-link btn-sm p-0 text-danger"
                         >
                           Delete
                         </button>
@@ -379,7 +369,7 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
             })}
             <Btn
               v="dark"
-              className="mt-1 !text-[13px]"
+              size="sm"
               disabled={track.levels.length >= MAX_LEVELS}
               onClick={() => {
                 const id = uid()
@@ -402,21 +392,17 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
         )}
 
         {tab === 'files' && (
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <p className="text-[13.5px] font-bold text-[#2c293e]">Reference materials</p>
-                <label
-                  className={`rounded-lg border border-[#b68028] bg-[#ffb545] px-3 py-1 text-[12px] font-semibold text-[#2c293e] ${
-                    uploading ? 'pointer-events-none opacity-60' : 'cursor-pointer hover:bg-[#ffc161]'
-                  }`}
-                >
+          <div className="vstack gap-4">
+            <div>
+              <div className="d-flex align-items-center justify-content-between mb-2">
+                <p className="fw-bold">Reference materials</p>
+                <label className={`btn btn-primary btn-sm ${uploading ? 'disabled' : ''}`}>
                   {uploading ? 'Uploading…' : '+ Add files'}
                   <input
                     type="file"
                     multiple
                     disabled={!!uploading}
-                    className="hidden"
+                    className="d-none"
                     onChange={(e) => {
                       addFiles(Array.from(e.target.files ?? []))
                       e.target.value = ''
@@ -425,7 +411,7 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
                 </label>
               </div>
               {track.materials.length ? (
-                <ul className="flex flex-col gap-1.5">
+                <ul className="list-unstyled vstack gap-2">
                   {track.materials.map((f) => (
                     <FileRow
                       key={f.id}
@@ -438,87 +424,82 @@ function JourneyPanel({ tab, track, onClose }: { tab: 'levels' | 'files' | 'badg
                   ))}
                 </ul>
               ) : (
-                <p className="text-[13px] text-[#7a6d5d]">No study materials yet. Add lesson notes or slides to keep them handy.</p>
+                <p className="text-body-tertiary">No study materials yet. Add lesson notes or slides to keep them handy.</p>
               )}
             </div>
 
-            <div className="flex flex-col gap-2">
-              <p className="text-[13.5px] font-bold text-[#2c293e]">Completed level submissions</p>
+            <div className="vstack gap-2">
+              <p className="fw-bold">Completed level submissions</p>
               {track.levels.some((l) => l.done) ? (
                 track.levels
                   .filter((l) => l.done)
                   .map((l) => (
-                    <div key={l.id} className="flex flex-col gap-1.5 rounded-xl border border-[#dfcaa0] bg-[#fffaf0] p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-[12.5px] font-bold text-[#2c293e]">{l.title}</p>
-                        <span className="shrink-0 rounded-full bg-[#e3f3dc] px-2 py-0.5 text-[11px] font-bold text-[#286947]">
-                          Completed
-                        </span>
+                    <div key={l.id} className="vstack gap-2 rounded-2 border bg-body-tertiary p-3">
+                      <div className="d-flex align-items-center justify-content-between gap-2">
+                        <p className="small fw-bold text-truncate">{l.title}</p>
+                        <span className="badge rounded-pill bg-success-subtle text-success">Completed</span>
                       </div>
                       {l.files.length > 0 && (
-                        <ul className="flex flex-col gap-1">
+                        <ul className="list-unstyled vstack gap-1">
                           {l.files.map((f) => (
                             <FileRow key={f.id} f={f} />
                           ))}
                         </ul>
                       )}
                       {l.sources && l.sources.length > 0 && (
-                        <p className="truncate text-[11.5px] text-[#6b5c47]">
-                          Sources: {l.sources.join(' · ')}
-                        </p>
+                        <p className="small text-truncate text-body-secondary">Sources: {l.sources.join(' · ')}</p>
                       )}
                     </div>
                   ))
               ) : (
-                <p className="text-[13px] text-[#7a6d5d]">Complete a level to see your submissions here.</p>
+                <p className="text-body-tertiary">Complete a level to see your submissions here.</p>
               )}
             </div>
           </div>
         )}
 
         {tab === 'badges' && (
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-2.5">
+          <div className="vstack gap-3">
+            <div className="row row-cols-2 g-2">
               {stages.map((s) => {
                 const inStage = lv.filter((l) => l.stage === s)
                 const done = inStage.length > 0 && inStage.every((l) => track.levels[l.id - 1].done)
                 return (
-                  <div
-                    key={s}
-                    className={`flex flex-col items-center gap-1 rounded-xl border p-3 text-center ${
-                      done ? 'border-[#8bc087] bg-[#e3f3dc]' : 'border-[#e3cfa9] bg-white/75'
-                    }`}
-                  >
-                    <img
-                      alt=""
-                      className="pixelated size-12"
-                      style={{ filter: done ? undefined : 'grayscale(1) opacity(0.5)' }}
-                      src={inStage[0]?.colorIcon ?? '/assets/c615a.png'}
-                    />
-                    <p className="font-zilla text-[16px] text-[#3d3328]">{STAGE_NAMES[s]}</p>
-                    <p className="text-[11px] font-medium text-[#7a6d5d]">
-                      {inStage.length
-                        ? `${inStage.filter((l) => track.levels[l.id - 1].done).length}/${inStage.length} cleared`
-                        : 'No levels'}
-                    </p>
+                  <div key={s} className="col">
+                    <div className={`rounded-2 border p-3 text-center ${done ? 'border-success-subtle bg-success-subtle' : 'bg-white'}`}>
+                      <img
+                        alt=""
+                        width={48}
+                        height={48}
+                        className="pixelated"
+                        style={{ filter: done ? undefined : 'grayscale(1) opacity(0.5)' }}
+                        src={inStage[0]?.colorIcon ?? '/assets/c615a.png'}
+                      />
+                      <p className="font-zilla fs-6 mt-1">{STAGE_NAMES[s]}</p>
+                      <p className="small text-body-tertiary">
+                        {inStage.length
+                          ? `${inStage.filter((l) => track.levels[l.id - 1].done).length}/${inStage.length} cleared`
+                          : 'No levels'}
+                      </p>
+                    </div>
                   </div>
                 )
               })}
             </div>
 
             <div>
-              <p className="mb-2 text-[13.5px] font-bold text-[#2c293e]">Earned badges</p>
+              <p className="mb-2 fw-bold">Earned badges</p>
               {earned.length ? (
-                <div className="flex flex-wrap gap-2">
+                <div className="d-flex flex-wrap gap-2">
                   {earned.map((a) => (
-                    <span key={a.id} title={a.desc} className="flex items-center gap-1.5 rounded-full border border-[#e3cfa9] bg-white px-2.5 py-1">
-                      <img alt="" className="pixelated size-5" src={a.icon} />
-                      <span className="text-[12px] font-semibold text-[#2c293e]">{a.name}</span>
+                    <span key={a.id} title={a.desc} className="badge rounded-pill d-inline-flex align-items-center gap-2 border bg-white text-body">
+                      <img alt="" width={20} height={20} className="pixelated" src={a.icon} />
+                      {a.name}
                     </span>
                   ))}
                 </div>
               ) : (
-                <p className="text-[13px] text-[#7a6d5d]">Complete levels to unlock stage badges.</p>
+                <p className="text-body-tertiary">Complete levels to unlock stage badges.</p>
               )}
             </div>
           </div>

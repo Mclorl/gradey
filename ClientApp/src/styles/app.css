@@ -1,62 +1,7 @@
-@import 'tailwindcss';
-
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-display: "Zilla Slab", Georgia, serif;
-}
-
-@utility font-inter-regular {
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
-  font-weight: 400;
-}
-@utility font-inter-medium {
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
-  font-weight: 500;
-}
-@utility font-inter-semibold {
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
-  font-weight: 600;
-}
-@utility font-inter-bold {
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
-  font-weight: 700;
-}
-@utility font-inter-italic {
-  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
-  font-style: italic;
-  font-weight: 400;
-}
-@utility font-zilla {
-  font-family: "Zilla Slab", Georgia, serif;
-  font-weight: 700;
-}
-@utility pixelated {
-  image-rendering: pixelated;
-}
-
-@layer base {
-  html {
-    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
-  }
-  body {
-    background:
-      radial-gradient(1100px 540px at 88% -8%, rgba(255, 220, 140, 0.28), transparent 62%),
-      radial-gradient(900px 480px at 6% 108%, rgba(255, 232, 178, 0.22), transparent 60%),
-      #fffbf2;
-    color: #2c293e;
-  }
-  ::selection {
-    background: #ffdf94;
-    color: #2c293e;
-  }
-  :focus-visible {
-    outline: 2px solid #c88d32;
-    outline-offset: 2px;
-  }
-}
+@import 'bootstrap/dist/css/bootstrap.min.css';
+@import './theme.css';
+@import './components.css';
+@import './pages.css';
 
 /* ---------- Custom scrollbars ---------- */
 .map-scroller {
@@ -110,8 +55,8 @@
 .anim-dropdown-in { animation: dropdown-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 @keyframes toast-in {
-  0% { opacity: 0; transform: translate(-50%, 14px) scale(0.95); }
-  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  0% { opacity: 0; transform: translateY(14px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 .anim-toast-in { animation: toast-in 0.3s cubic-bezier(0.22, 1.24, 0.36, 1) both; }
 
@@ -119,7 +64,7 @@
   from { opacity: 0; transform: translateX(-50%) scaleX(0.3); }
   to { opacity: 1; transform: translateX(-50%) scaleX(1); }
 }
-.anim-tab-line { animation: tab-line 0.26s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.nav-btn[aria-current='page']::after { animation: tab-line 0.26s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
 @keyframes accordion-in {
   from { opacity: 0; transform: translateY(-4px); }

@@ -46,15 +46,22 @@ function NavButton({
       aria-current={active ? 'page' : undefined}
       aria-expanded={expanded}
       onClick={onClick}
-      className={`relative flex h-10 shrink-0 cursor-pointer items-center justify-center rounded-xl px-4 text-[14.5px] font-semibold transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] ${className}`}
+      className={`btn nav-btn ${className}`}
     >
       {children}
-      {active && <span className="anim-tab-line absolute -bottom-2.5 left-1/2 h-[3px] w-9 rounded-full bg-[#f77d31]" />}
     </button>
   )
 }
 
-type MenuItem = { label: string; page?: Page; action?: 'logout' | 'pomodoro'; mobileOnly?: boolean; secondary?: boolean; badge?: number }
+type MenuItem = {
+  label: string
+  page?: Page
+  action?: 'logout' | 'pomodoro'
+  /** Breakpoint from which the navbar shows its own button for this item. */
+  hideFrom?: 'md' | 'lg' | 'xl'
+  secondary?: boolean
+  badge?: number
+}
 
 function DropdownMenu({
   items,
@@ -88,53 +95,40 @@ function DropdownMenu({
     <div
       ref={ref}
       role="menu"
-      className="anim-dropdown-in origin-top-right absolute right-0 top-[52px] z-50 flex w-[236px] flex-col rounded-2xl border border-[#151320] bg-[#2c293e]/98 p-3 text-[#fff3d1] shadow-[0_24px_48px_-10px_rgba(21,19,32,0.52)] backdrop-blur-md"
+      data-bs-theme="dark"
+      data-bs-popper="static"
+      className="dropdown-menu dropdown-menu-end show anim-dropdown-in"
     >
-      <p className="px-2.5 pb-2 pt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#e7cf98]/75">{title}</p>
-      <div className="h-px bg-white/12" />
-      {primary.length > 0 && (
-        <div className="flex flex-col gap-0.5 py-2">
-          {primary.map((i) => {
-            const isCurrent = i.page === currentPage
-            return (
-              <button
-                key={i.label}
-                role="menuitem"
-                type="button"
-                onClick={() => onPick(i)}
-                className={`flex cursor-pointer items-center justify-between rounded-xl px-2.5 py-2 text-left text-[14.5px] font-medium transition-all duration-150 hover:translate-x-0.5 ${
-                  isCurrent ? 'bg-white/12 text-[#ffb545]' : 'text-[#fff3d1] hover:bg-white/8 hover:text-[#ffb545]'
-                } ${i.mobileOnly ? 'md:hidden' : ''}`}
-              >
-                <span>{i.label}</span>
-                {i.badge ? (
-                  <span className="rounded-full bg-[#f77d31] px-2 py-0.5 text-[11px] font-bold text-white">{i.badge}</span>
-                ) : null}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      <p className="dropdown-header eyebrow">{title}</p>
+      <hr className="dropdown-divider" />
+      {primary.map((i) => (
+        <button
+          key={i.label}
+          role="menuitem"
+          type="button"
+          onClick={() => onPick(i)}
+          className={`dropdown-item d-flex align-items-center justify-content-between ${
+            i.page === currentPage ? 'active' : ''
+          } ${i.hideFrom ? `d-${i.hideFrom}-none` : ''}`}
+        >
+          <span>{i.label}</span>
+          {i.badge ? <span className="badge rounded-pill menu-badge">{i.badge}</span> : null}
+        </button>
+      ))}
       {secondary.length > 0 && (
         <>
-          <div className="h-px bg-white/12" />
-          <div className="flex flex-col gap-0.5 pt-2">
-            {secondary.map((i) => (
-              <button
-                key={i.label}
-                role="menuitem"
-                type="button"
-                onClick={() => onPick(i)}
-                className={`cursor-pointer rounded-xl px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-white/8 ${
-                  i.action === 'logout'
-                    ? 'font-semibold text-[#ffae99] hover:text-[#ffd3c7]'
-                    : 'font-medium text-[#e9d9b2] hover:text-[#ffb545]'
-                }`}
-              >
-                {i.label}
-              </button>
-            ))}
-          </div>
+          <hr className="dropdown-divider" />
+          {secondary.map((i) => (
+            <button
+              key={i.label}
+              role="menuitem"
+              type="button"
+              onClick={() => onPick(i)}
+              className={`dropdown-item small ${i.action === 'logout' ? 'text-danger-emphasis' : 'text-body-secondary'}`}
+            >
+              {i.label}
+            </button>
+          ))}
         </>
       )}
     </div>
@@ -160,10 +154,10 @@ export default function Nav({
   const pomoMeta = PHASE_META[pomo.phase]
 
   const moreItems: MenuItem[] = [
-    { label: 'Home', page: 'home', mobileOnly: true },
-    { label: 'Pomodoro Timer', action: 'pomodoro', mobileOnly: true },
-    { label: 'Profile', page: 'profile', mobileOnly: true },
-    { label: 'Grades', page: 'grades', mobileOnly: true },
+    { label: 'Home', page: 'home', hideFrom: 'xl' },
+    { label: 'Pomodoro Timer', action: 'pomodoro', hideFrom: 'lg' },
+    { label: 'Profile', page: 'profile', hideFrom: 'md' },
+    { label: 'Grades', page: 'grades', hideFrom: 'md' },
     { label: 'Achievements', page: 'achievements' },
     { label: 'Manage subjects', page: 'manage' },
     { label: 'Customize character', page: 'customize' },
@@ -190,49 +184,46 @@ export default function Nav({
   }
 
   return (
-    <header className="sticky top-0 z-40 flex h-[78px] shrink-0 items-center justify-between gap-3 border-b border-[#e8d3a8]/90 bg-[#fff3d1]/92 px-4 shadow-[0_4px_20px_-14px_rgba(94,66,42,0.28)] backdrop-blur-md sm:px-8 lg:px-12">
-      <button
-        type="button"
-        onClick={() => onNavigate('home')}
-        aria-label="Gradey home"
-        className="flex shrink-0 cursor-pointer items-center transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98]"
-      >
-        <img src="/images/brand/gradey-wordmark.png" alt="Gradey" className="h-9 w-auto object-contain sm:h-11" />
+    <header className="navbar app-navbar sticky-top flex-nowrap gap-2 px-3 px-sm-4 px-xl-5">
+      <button type="button" onClick={() => onNavigate('home')} aria-label="Gradey home" className="navbar-brand btn border-0 p-0 m-0">
+        <img
+          src="/images/brand/gradey-wordmark.png"
+          alt="Gradey"
+          className={`app-navbar-logo ${pomo.hasActiveSession ? 'd-none d-sm-block' : ''}`}
+        />
+        {pomo.hasActiveSession && (
+          <img src="/images/brand/gradey-icon.png" alt="Gradey" width={36} height={36} className="d-sm-none" />
+        )}
       </button>
 
-      <nav className="flex items-center gap-2 sm:gap-3">
+      <nav className="d-flex align-items-center gap-2 gap-xl-3">
         <button
           type="button"
           onClick={() => onNavigate('achievements')}
           key={data.exp}
-          className="anim-counter-pop hidden h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#cfa864] bg-white/80 pl-2 pr-3.5 transition-colors hover:bg-white sm:flex"
+          className={`btn btn-light nav-btn anim-counter-pop align-items-center gap-2 fw-bold text-success d-none ${
+            pomo.hasActiveSession ? 'd-lg-flex' : 'd-sm-flex'
+          }`}
           aria-live="polite"
           title={`Level ${s.level} · ${s.into}/${s.need} EXP to next level`}
         >
-          <img alt="" src="/assets/d70eb.svg" className="size-5" />
-          <span className="text-[13.5px] font-bold tabular-nums text-[#286947]">
-            Lv {s.level} · {shown} EXP
+          <img alt="" src="/assets/d70eb.svg" width={20} height={20} />
+          <span>
+            Lv {s.level}
+            <span className="d-none d-lg-inline"> · {shown} EXP</span>
           </span>
         </button>
 
-        <NavButton
-          className="hidden text-[#2c293e] hover:bg-[#ffe7ae]/65 lg:flex"
-          active={page === 'home'}
-          onClick={() => onNavigate('home')}
-        >
+        <NavButton className="d-none d-xl-block" active={page === 'home'} onClick={() => onNavigate('home')}>
           Home
         </NavButton>
 
-        <NavButton
-          className="bg-[#2c293e] text-white shadow-[0_2px_8px_rgba(44,41,62,0.18)] hover:bg-[#383450]"
-          active={page === 'journey'}
-          onClick={() => onNavigate('journey')}
-        >
-          <span className="whitespace-nowrap">Gradey Journey</span>
+        <NavButton className="btn-dark" active={page === 'journey'} onClick={() => onNavigate('journey')}>
+          <span className="d-none d-sm-inline">Gradey </span>Journey
         </NavButton>
 
         <NavButton
-          className="hidden bg-[#ffe4a0] text-[#2c293e] hover:bg-[#ffdc85] md:flex"
+          className="btn-warning d-none d-md-block"
           active={page === 'profile' || page === 'achievements'}
           onClick={() => onNavigate('profile')}
         >
@@ -240,7 +231,7 @@ export default function Nav({
         </NavButton>
 
         <NavButton
-          className="hidden bg-[#ffe4a0] text-[#2c293e] hover:bg-[#ffdc85] md:flex"
+          className="btn-warning d-none d-md-block"
           active={page === 'grades' || page === 'manage'}
           onClick={() => onNavigate('grades')}
         >
@@ -256,77 +247,65 @@ export default function Nav({
           }
           aria-label={pomo.hasActiveSession ? `${pomoMeta.label} ${pomoMm}:${pomoSs} — click to open timer` : 'Open Pomodoro Timer'}
           onClick={pomo.openStandalone}
-          className={`relative h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-3.5 text-[13.5px] font-semibold transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.97] ${
+          className={`btn nav-btn align-items-center gap-2 ${
             pomo.hasActiveSession
-              ? pomo.finished
-                ? 'flex border border-[#c48b2d] bg-[#ffb545] text-[#2c293e] shadow-[0_4px_14px_-4px_rgba(196,139,45,0.45)]'
-                : pomo.running
-                  ? 'flex border border-[#2c293e] bg-[#2c293e] text-[#fffbf2] shadow-[0_4px_14px_-4px_rgba(44,41,62,0.32)]'
-                  : 'flex border border-[#cfa864] bg-[#fff5d8] text-[#2c293e]'
-              : 'hidden border border-[#e3c27d] bg-[#fffaf0] text-[#2c293e] hover:bg-white md:flex'
+              ? `d-flex ${pomo.finished ? 'btn-primary' : pomo.running ? 'btn-dark' : 'btn-light'}`
+              : 'btn-light d-none d-lg-flex'
           }`}
         >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke={pomo.running && !pomo.finished ? '#ffd470' : '#d97706'}
+            strokeWidth="2.3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <circle cx="12" cy="13" r="8" />
+            <path d="M12 9v4l2.5 1.5" />
+            <path d="M9 2h6" />
+          </svg>
           {pomo.hasActiveSession ? (
-            <>
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke={pomo.running && !pomo.finished ? '#ffd470' : '#d97706'}
-                strokeWidth="2.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                <circle cx="12" cy="13" r="8" />
-                <path d="M12 9v4l2.5 1.5" />
-                <path d="M9 2h6" />
-              </svg>
-              <span className="whitespace-nowrap tabular-nums">
-                {pomo.finished
-                  ? `${pomoMeta.shortLabel} Done`
-                  : pomo.phase === 'focus'
-                    ? `${pomoMm}:${pomoSs}`
-                    : `${pomoMeta.shortLabel} ${pomoMm}:${pomoSs}`}
-              </span>
-            </>
+            <span>
+              {pomo.finished ? (
+                `${pomoMeta.shortLabel} Done`
+              ) : (
+                <>
+                  {pomo.phase !== 'focus' && <span className="d-none d-sm-inline">{pomoMeta.shortLabel} </span>}
+                  {pomoMm}:{pomoSs}
+                </>
+              )}
+            </span>
           ) : (
-            <>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <circle cx="12" cy="13" r="8" />
-                <path d="M12 9v4l2.5 1.5" />
-                <path d="M9 2h6" />
-              </svg>
-              <span>Pomodoro</span>
-            </>
+            <span>Pomodoro</span>
           )}
         </button>
 
-        <div className="relative">
+        <div className="dropdown">
           <NavButton
-            className="bg-[#ffe4a0] !px-2.5 text-[#2c293e] hover:bg-[#ffdc85]"
+            className="btn-warning btn-icon position-relative"
             label="More options"
             expanded={open === 'more'}
             onClick={() => setOpen(open === 'more' ? null : 'more')}
           >
-            <img alt="" className="block size-5" src="/assets/092ee.svg" />
-            {pendingInvites > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-[#f77d31] ring-2 ring-[#fff3d1]" />
-            )}
+            <img alt="" width={20} height={20} src="/assets/092ee.svg" />
+            {pendingInvites > 0 && <span className="nav-dot" />}
           </NavButton>
           {open === 'more' && (
             <DropdownMenu title="More Options" items={moreItems} onPick={pick} onClose={() => setOpen(null)} currentPage={page} />
           )}
         </div>
 
-        <div className="relative">
+        <div className="dropdown">
           <button
             type="button"
             aria-label="Account menu"
             aria-expanded={open === 'avatar'}
             onClick={() => setOpen(open === 'avatar' ? null : 'avatar')}
-            className="ml-0.5 flex cursor-pointer items-center gap-1.5 rounded-full p-0.5 transition-transform active:scale-95"
+            className="btn border-0 p-0 d-flex align-items-center gap-1 rounded-pill"
           >
             <AvatarBubble avatar={data.profile.avatar} size={38} />
             <svg
@@ -334,11 +313,11 @@ export default function Nav({
               height="16"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#2c293e"
+              stroke="currentColor"
               strokeWidth="2.4"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className={`hidden transition-transform sm:block ${open === 'avatar' ? 'rotate-180' : ''}`}
+              className="chevron d-none d-lg-block"
               aria-hidden
             >
               <path d="M6 9l6 6 6-6" />

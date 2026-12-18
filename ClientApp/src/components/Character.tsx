@@ -88,16 +88,15 @@ export function CharacterSprite({
 }) {
   const t = useClock()
   const layers = [pick(BODY, avatar.body), pick(CLOTHES, avatar.clothes), pick(HAIR, avatar.hair)]
-  const positioned = /\b(absolute|fixed|sticky|relative)\b/.test(className) ? '' : 'relative'
   return (
-    <div aria-hidden className={`pointer-events-none ${positioned} ${className}`} style={style}>
+    <div aria-hidden className={`sprite ${className}`} style={style}>
       {layers.map((l, i) => {
         const key = l[pose]
         const [f, n] = frameAt(key, t)
         return (
           <div
             key={i}
-            className={`pixelated absolute left-0 w-full ${l.square.includes(pose) ? 'bottom-0 h-[72.727%]' : 'inset-0 h-full'}`}
+            className={`sprite-layer pixelated ${l.square.includes(pose) ? 'sprite-layer-square' : ''}`}
             style={{
               backgroundImage: `url(/assets/sprites/${key}.png?v=${STRIP_VERSION})`,
               backgroundSize: `${n * 100}% 100%`,
@@ -125,23 +124,20 @@ export default function Character({
   const [cx, cy, cw, ch] = headOnly ? [6, 13, 20, 20] : [3, 11, 26, 32]
   const cell = size / cw
   return (
-    <span className="relative block shrink-0 overflow-hidden" style={{ width: size, height: ch * cell }}>
+    <span className="d-block position-relative flex-shrink-0 overflow-hidden" style={{ width: size, height: ch * cell }}>
       <CharacterSprite
         avatar={avatar}
         pose={pose}
-        className="absolute"
+        className="position-absolute"
         style={{ left: -cx * cell, top: -cy * cell, width: 32 * cell, height: 44 * cell }}
       />
     </span>
   )
 }
 
-export function AvatarBubble({ avatar, size = 40, className = '' }: { avatar: Avatar; size?: number; className?: string }) {
+export function AvatarBubble({ avatar, size = 40 }: { avatar: Avatar; size?: number }) {
   return (
-    <span
-      className={`relative flex shrink-0 items-end justify-center overflow-clip rounded-full border border-[#e2cea8] bg-[#f8f3e8] ${className}`}
-      style={{ width: size, height: size }}
-    >
+    <span className="avatar-bubble" style={{ width: size, height: size }}>
       <Character avatar={avatar} size={size} headOnly />
     </span>
   )
@@ -158,7 +154,7 @@ export function LayerThumb({ layer, w, h, fit }: { layer: Layer; w: number; h: n
       alt=""
       draggable={false}
       src={layer.thumb}
-      className="pixelated pointer-events-none absolute max-w-none drop-shadow-[0_3px_4px_rgba(0,0,0,0.28)]"
+      className="layer-thumb pixelated"
       style={{ width: W, height: H, left: w / 2 - ((x0 + x1) / 2) * W, top: h / 2 - ((y0 + y1) / 2) * H }}
     />
   )

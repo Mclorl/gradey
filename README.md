@@ -2,7 +2,7 @@
 
 **Make every grade feel like progress.**
 
-Gradey is a gamified academic progress web application built with **ASP.NET Core MVC (.NET 10)**, **React 19 Islands (Vite 6)**, **Tailwind CSS v4**, and **MySQL (Entity Framework Core + Pomelo)**.
+Gradey is a gamified academic progress web application built with **ASP.NET Core MVC (.NET 10)**, **React 19 Islands (Vite 6)**, **Bootstrap 5**, and **MySQL (Entity Framework Core + Pomelo)**.
 
 This repository includes the full animated flow from the **Landing Page** through **Authentication (Sign In / Sign Up)**, **RPG Class Selection**, **Loading Screen 1 & 2**, and the **Dashboard Preview**, backed by MySQL persistence.
 
@@ -16,7 +16,7 @@ This repository includes the full animated flow from the **Landing Page** throug
 | --- | --- |
 | Backend Framework | ASP.NET Core MVC (`.NET 10`) |
 | Frontend UI | React 19 mounted inside Razor `.cshtml` Views (Vite 6) |
-| Styling & Animations | Tailwind CSS v4 + custom CSS keyframe animations |
+| Styling & Animations | Bootstrap 5.3 with a custom Gradey theme + CSS keyframe animations |
 | Database | MySQL 8.4 (or MariaDB 10/11) via EF Core 9 + `Pomelo.EntityFrameworkCore.MySql` |
 | Auth | ASP.NET Core Cookie Authentication + PBKDF2 password hashing (`PasswordHasher<User>`) |
 
@@ -75,14 +75,14 @@ You should see `mysqld is alive`.
    }
    ```
 
-### Step 3: Install & build the React + Tailwind frontend
+### Step 3: Install & build the React + Bootstrap frontend
 
 ```bash
 npm --prefix ClientApp install
 npm --prefix ClientApp run build
 ```
 
-This compiles the React components and Tailwind CSS into `wwwroot/dist/` and generates `wwwroot/dist/.vite/manifest.json` so Razor views automatically load the latest hashed assets.
+This compiles the React components, Bootstrap, and the Gradey styles into `wwwroot/dist/` and generates `wwwroot/dist/.vite/manifest.json` so Razor views automatically load the latest hashed assets.
 
 ### Step 4: Restore .NET packages and run ASP.NET Core MVC
 
@@ -144,7 +144,7 @@ Visit **`http://localhost:5080`**.
 
 ## Development Workflows
 
-### Editing React or Tailwind CSS
+### Editing React or CSS
 
 **Simple workflow (single terminal):**
 ```bash

@@ -40,7 +40,7 @@ User Interactions (Login, Sign Up, Save Class)
 
 ### Why this architecture?
 - **True ASP.NET Core MVC**: Controllers own routing, authentication cookies, sessions, database queries, and Razor views.
-- **Modern React + Tailwind UI**: Complex layouts, state, and animations live in clean React components styled with Tailwind CSS v4.
+- **Modern React + Bootstrap UI**: Complex layouts, state, and animations live in clean React components built on the Bootstrap 5 grid and components.
 - **Single-command run**: Once Vite builds into `wwwroot/dist/`, `dotnet run` serves both the backend and frontend on one port (`http://localhost:5080`).
 
 ---
@@ -119,16 +119,19 @@ User Interactions (Login, Sign Up, Save Class)
 
 ---
 
-### `ClientApp/` — React 19 + Vite 6 + Tailwind CSS v4 Frontend
+### `ClientApp/` — React 19 + Vite 6 + Bootstrap 5 Frontend
 
 #### Configuration & Entry
 | File | Purpose |
 | --- | --- |
-| `ClientApp/package.json` | Frontend dependencies (`react`, `react-dom`) and dev tools (`vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`), plus `dev`, `build`, and `preview` scripts. |
+| `ClientApp/package.json` | Frontend dependencies (`react`, `react-dom`, `bootstrap`) and dev tools (`vite`, `@vitejs/plugin-react`), plus `dev`, `build`, and `preview` scripts. |
 | `ClientApp/package-lock.json` | Exact npm dependency lockfile for reproducible builds. |
-| `ClientApp/vite.config.js` | Configures Vite with React + Tailwind v4 plugins, `base: '/dist/'`, `manifest: true`, and output directory `../wwwroot/dist`. |
+| `ClientApp/vite.config.js` | Configures Vite with the React plugin, `base: '/dist/'`, `manifest: true`, and output directory `../wwwroot/dist`. |
 | `ClientApp/src/main.jsx` | React island bootstrapper. Looks up `document.getElementById('react-root').dataset.page` in a page registry (`landing`, `auth`, `class-selection`, `loading`, `dashboard`), parses `#gradey-props` JSON, and mounts the corresponding React page. |
-| `ClientApp/src/styles/app.css` | Imports Tailwind CSS v4 (`@import "tailwindcss";`) and defines all custom animations: drifting golden radial orbs (`orbDriftA–D`), navbar patrolling characters (`patrolBoy`, `patrolGirl`), floating milestone tiles (`floatSlow`, `floatGentle`), orbit highlight spin (`orbitSpin`), flowing dashed trail (`dashFlow`), rising chart bars (`barRise`), tactile icon pop (`iconPop`), progress shimmer (`progressShimmer`), and crisp `.pixelated` sprite rendering. |
+| `ClientApp/src/styles/app.css` | Stylesheet entry point. Imports Bootstrap and the three files below, then defines the keyframe animations (page and card entrances, map ambience, amber backdrop drift, patrolling characters, EXP bursts) and the reduced-motion rules. |
+| `ClientApp/src/styles/theme.css` | Gradey's Bootstrap theme: sets Bootstrap's CSS variables for the cream, amber, and ink palette, the type scale, and the look of buttons, forms, cards, modals, and menus. |
+| `ClientApp/src/styles/components.css` | Shared pieces Bootstrap has no component for: navbar details, amber backdrop, pixel sprites, class emblems, drop zones, and the loading screen. |
+| `ClientApp/src/styles/pages.css` | Page-specific styles: landing hero, pixel road, activity heatmap, Pomodoro dial, and the Gradey Journey map. |
 
 #### Reusable Components (`ClientApp/src/components/`)
 | File | Purpose |

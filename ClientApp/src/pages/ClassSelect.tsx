@@ -47,78 +47,65 @@ export default function ClassSelect() {
   }
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden bg-[#f9ae24]">
-      <div className="absolute inset-0 overflow-hidden">
+    <div className="amber-page d-flex flex-column">
+      <div className="amber-backdrop">
         <Stage w={1440} h={960}>
           <AmberLayers />
         </Stage>
       </div>
 
-      <header className="relative z-10 flex h-20 shrink-0 items-center justify-center border-b border-[#ebc87c]/70 bg-[#fff3d1]/95">
+      <header className="amber-header navbar justify-content-center">
         <Wordmark />
       </header>
 
-      <main className="anim-page-in relative z-10 mx-auto flex w-full max-w-[1080px] flex-1 flex-col items-center justify-center px-5 py-10">
+      <main className="class-picker w-100 mx-auto position-relative flex-grow-1 d-flex flex-column align-items-center justify-content-center px-3 py-5 anim-page-in">
         <div className="text-center">
-          <p className="text-[11.5px] font-bold uppercase tracking-[0.16em] text-[#6d4816]">Character Setup</p>
-          <h1 className="mt-1.5 text-[30px] font-extrabold tracking-[-0.03em] text-[#2c293e] sm:text-[38px]">
-            Choose your adventurer class
-          </h1>
-          <p className="mt-1 text-[15px] text-[#5e4422]">Pick a nickname and the study style that fits you best.</p>
+          <p className="eyebrow">Character Setup</p>
+          <h1 className="mt-1">Choose your adventurer class</h1>
+          <p className="mt-1 fs-6">Pick a nickname and the study style that fits you best.</p>
         </div>
 
         {/* Nickname field */}
-        <label className="mt-7 w-full max-w-[560px]">
-          <span className="sr-only">Nickname</span>
+        <label className="class-nickname w-100 mt-4">
+          <span className="visually-hidden">Nickname</span>
           <input
             value={nick}
             maxLength={40}
             onChange={(e) => setNick(e.target.value)}
             placeholder={`Enter nickname (default: ${account.username})`}
-            className="h-14 w-full rounded-2xl border-2 border-[#e9d5ac] bg-white px-5 text-[17px] font-semibold text-[#2c293e] shadow-[0_8px_24px_rgba(94,66,42,0.12)] outline-none placeholder:font-normal placeholder:text-[#988a76] focus:border-[#2c293e]"
+            className="form-control form-control-lg shadow-sm"
           />
         </label>
 
         {/* 6 Class Cards */}
-        <div className="anim-stagger mt-8 grid w-full gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 w-100 mt-3 anim-stagger">
           {ORDER.map((id) => {
             const on = pick === id
             return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setPick(id)}
-                className={`group flex cursor-pointer items-center gap-4 rounded-2xl border-2 p-4 text-left transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] ${
-                  on
-                    ? 'border-[#ffe4a0] bg-[#ffb545] text-[#2c293e] shadow-[0_12px_26px_rgba(94,66,42,0.22)]'
-                    : 'border-[#3c344a] bg-[#2c293e] text-[#fff3d1] hover:border-[#ffb545]/70 hover:bg-[#36314a]'
-                }`}
-              >
-                <ClassIcon id={id} size={68} active={on} />
-                <div className="min-w-0 flex-1">
-                  <p className={`text-[20px] font-bold tracking-[-0.02em] ${on ? 'text-[#2c293e]' : 'text-[#fff3d1]'}`}>
-                    {CLASSES[id].name}
-                  </p>
-                  <p className={`mt-0.5 text-[12.5px] leading-snug ${on ? 'text-[#4f391b]' : 'text-[#d9cbb0]'}`}>
-                    {CLASSES[id].blurb}
-                  </p>
-                </div>
-              </button>
+              <div key={id} className="col">
+                <button
+                  type="button"
+                  data-bs-theme={on ? undefined : 'dark'}
+                  aria-pressed={on}
+                  onClick={() => setPick(id)}
+                  className="class-tile d-flex align-items-center gap-3 w-100 h-100 p-3"
+                >
+                  <ClassIcon id={id} size={68} active={on} />
+                  <span>
+                    <span className="d-block h3">{CLASSES[id].name}</span>
+                    <span className="d-block small text-body-secondary">{CLASSES[id].blurb}</span>
+                  </span>
+                </button>
+              </div>
             )
           })}
         </div>
 
-        <button
-          type="button"
-          disabled={!ready || saving}
-          onClick={start}
-          className="mt-9 h-13 min-w-[240px] cursor-pointer rounded-2xl border-2 border-[#5c3504] bg-[#f5650c] px-10 text-[18px] font-bold text-[#fff8e6] shadow-[0_6px_0_#5c3504,0_14px_24px_rgba(44,41,62,0.22)] transition-all hover:-translate-y-0.5 hover:bg-[#ff731d] active:translate-y-0.5 active:shadow-[0_2px_0_#5c3504] disabled:cursor-not-allowed disabled:opacity-45"
-        >
+        <button type="button" disabled={!ready || saving} onClick={start} className="btn btn-quest btn-lg fs-5 mt-5 px-5">
           {saving ? 'Starting…' : 'Start Adventure'}
         </button>
 
-        <p className="mt-8 text-[12px] font-semibold text-[#64543f]/70">Gradey® 2026</p>
+        <p className="mt-4 small fw-semibold text-body-secondary">Gradey® 2026</p>
       </main>
     </div>
   )

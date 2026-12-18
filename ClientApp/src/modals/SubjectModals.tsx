@@ -11,19 +11,19 @@ export function WeightsEditor({ rows, onChange }: { rows: W[]; onChange: (r: W[]
   const total = weightsTotal(rows)
   const ok = total === 100
   return (
-    <div className="flex flex-col gap-2">
-      <Label aside={<span className={ok ? 'text-[#286947]' : 'text-[#b8432e]'}>Total {total}%{ok ? ' ✓' : ' · must equal 100%'}</span>}>
+    <div>
+      <Label aside={<span className={ok ? 'text-success' : 'text-danger'}>Total {total}%{ok ? ' ✓' : ' · must equal 100%'}</span>}>
         Requirement weights
       </Label>
-      <div className="flex flex-col gap-2">
+      <div className="vstack gap-2">
         {rows.map((r, i) => (
-          <div key={r.id ?? i} className="flex items-center gap-2">
+          <div key={r.id ?? i} className="d-flex align-items-center gap-2">
             <Input
               aria-label="Requirement name"
               value={r.name}
               onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
             />
-            <div className="relative w-[96px] shrink-0">
+            <div className="input-group flex-shrink-0" style={{ width: 112 }}>
               <Input
                 aria-label={`${r.name} weight`}
                 type="number"
@@ -37,28 +37,23 @@ export function WeightsEditor({ rows, onChange }: { rows: W[]; onChange: (r: W[]
                     ),
                   )
                 }
-                className="pr-7"
               />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] font-medium text-[#8a7960]">
-                %
-              </span>
+              <span className="input-group-text">%</span>
             </div>
             <button
               type="button"
               aria-label={`Remove ${r.name}`}
               disabled={rows.length <= 1}
               onClick={() => onChange(rows.filter((_, j) => j !== i))}
-              className="shrink-0 cursor-pointer px-2 text-lg text-[#84561b] hover:text-[#b8432e] disabled:opacity-30"
-            >
-              ×
-            </button>
+              className="btn-close"
+            />
           </div>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2 pt-1">
+      <div className="d-flex flex-wrap gap-2 mt-2">
         <Btn
           v="chip"
-          className="!py-1.5 !text-[13px]"
+          size="sm"
           onClick={() => onChange([...rows, { id: uid(), name: 'New requirement', weight: Math.max(0, 100 - total) }])}
         >
           + Add requirement
@@ -66,7 +61,7 @@ export function WeightsEditor({ rows, onChange }: { rows: W[]; onChange: (r: W[]
         {!ok && rows.length > 0 && (
           <Btn
             v="ghost"
-            className="!py-1.5 !text-[13px]"
+            size="sm"
             onClick={() => {
               const base = rows.map((r) => (total > 0 ? Math.floor((r.weight / total) * 100) : Math.floor(100 / rows.length)))
               base[0] += 100 - base.reduce((a, b) => a + b, 0)
@@ -107,49 +102,49 @@ export function SubjectModal({
       onClose={onClose}
       width={580}
       description="Configure your course name, code, units, and weighted grading breakdown."
+      footer={
+        <>
+          <Btn v="ghost" onClick={onClose}>
+            Cancel
+          </Btn>
+          <Btn
+            disabled={!valid}
+            onClick={() => {
+              const prev = subject?.categories ?? []
+              onSave({
+                name: name.trim(),
+                code: code.trim().toUpperCase(),
+                units,
+                categories: rows.map((r) => ({
+                  id: r.id ?? uid(),
+                  name: r.name.trim(),
+                  weight: r.weight,
+                  scores: prev.find((p) => p.id === r.id)?.scores ?? [],
+                })),
+              })
+              onClose()
+            }}
+          >
+            {subject ? 'Save changes' : 'Add subject'}
+          </Btn>
+        </>
+      }
     >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Label>Subject name</Label>
-          <Input autoFocus placeholder="e.g. Object Oriented Programming" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="grid grid-cols-[1fr_110px] gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label>Course code</Label>
-            <Input placeholder="e.g. COMP 005" value={code} onChange={(e) => setCode(e.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label>Units</Label>
-            <Input type="number" min={0} max={10} value={units} onChange={(e) => setUnits(Number(e.target.value) || 0)} />
-          </div>
-        </div>
-        <WeightsEditor rows={rows} onChange={setRows} />
+      <div>
+        <Label>Subject name</Label>
+        <Input autoFocus placeholder="e.g. Object Oriented Programming" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
-      <div className="flex items-center justify-between pt-1">
-        <Btn v="ghost" onClick={onClose}>
-          Cancel
-        </Btn>
-        <Btn
-          disabled={!valid}
-          onClick={() => {
-            const prev = subject?.categories ?? []
-            onSave({
-              name: name.trim(),
-              code: code.trim().toUpperCase(),
-              units,
-              categories: rows.map((r) => ({
-                id: r.id ?? uid(),
-                name: r.name.trim(),
-                weight: r.weight,
-                scores: prev.find((p) => p.id === r.id)?.scores ?? [],
-              })),
-            })
-            onClose()
-          }}
-        >
-          {subject ? 'Save changes' : 'Add subject'}
-        </Btn>
+      <div className="row g-3">
+        <div className="col-8">
+          <Label>Course code</Label>
+          <Input placeholder="e.g. COMP 005" value={code} onChange={(e) => setCode(e.target.value)} />
+        </div>
+        <div className="col-4">
+          <Label>Units</Label>
+          <Input type="number" min={0} max={10} value={units} onChange={(e) => setUnits(Number(e.target.value) || 0)} />
+        </div>
       </div>
+      <WeightsEditor rows={rows} onChange={setRows} />
     </Dialog>
   )
 }
@@ -164,29 +159,31 @@ export function RequirementsModal({ subject, onSave, onClose }: { subject: Subje
       onClose={onClose}
       width={540}
       description={`Adjust the category weights for ${subject.name}. Total must equal 100%.`}
+      footer={
+        <>
+          <Btn v="ghost" onClick={onClose}>
+            Cancel
+          </Btn>
+          <Btn
+            disabled={!valid}
+            onClick={() => {
+              onSave(
+                rows.map((r) => ({
+                  id: r.id ?? uid(),
+                  name: r.name.trim(),
+                  weight: r.weight,
+                  scores: subject.categories.find((c) => c.id === r.id)?.scores ?? [],
+                })),
+              )
+              onClose()
+            }}
+          >
+            Save requirements
+          </Btn>
+        </>
+      }
     >
       <WeightsEditor rows={rows} onChange={setRows} />
-      <div className="flex items-center justify-between">
-        <Btn v="ghost" onClick={onClose}>
-          Cancel
-        </Btn>
-        <Btn
-          disabled={!valid}
-          onClick={() => {
-            onSave(
-              rows.map((r) => ({
-                id: r.id ?? uid(),
-                name: r.name.trim(),
-                weight: r.weight,
-                scores: subject.categories.find((c) => c.id === r.id)?.scores ?? [],
-              })),
-            )
-            onClose()
-          }}
-        >
-          Save requirements
-        </Btn>
-      </div>
     </Dialog>
   )
 }
@@ -199,22 +196,23 @@ export function DeleteSubjectModal({ subject, onConfirm, onClose }: { subject: S
       onClose={onClose}
       width={450}
       description={`This removes ${subject.name}, its grades, attendance, and Gradey Journey. Tasks tagged with it become Personal.`}
-    >
-      <div className="flex items-center justify-between">
-        <Btn v="ghost" onClick={onClose}>
-          Cancel
-        </Btn>
-        <Btn
-          v="danger"
-          onClick={() => {
-            onConfirm()
-            onClose()
-          }}
-        >
-          Delete subject
-        </Btn>
-      </div>
-    </Dialog>
+      footer={
+        <>
+          <Btn v="ghost" onClick={onClose}>
+            Cancel
+          </Btn>
+          <Btn
+            v="danger"
+            onClick={() => {
+              onConfirm()
+              onClose()
+            }}
+          >
+            Delete subject
+          </Btn>
+        </>
+      }
+    />
   )
 }
 
@@ -243,49 +241,65 @@ export function ScoreModal({
       onClose={onClose}
       width={580}
       description="Record each score out of its total. Category and overall grades update automatically."
+      footer={
+        <>
+          <Btn v="ghost" onClick={onClose}>
+            Cancel
+          </Btn>
+          <Btn
+            disabled={!valid}
+            onClick={() => {
+              onSave(rows)
+              onClose()
+            }}
+          >
+            Save scores
+          </Btn>
+        </>
+      }
     >
-      <div className="flex max-h-[45vh] flex-col gap-2 overflow-auto pr-1">
-        <div className="grid grid-cols-[1fr_80px_14px_80px_28px] items-center gap-2 text-[11.5px] font-bold uppercase tracking-wider text-[#84561b]">
+      <div className="modal-scroll">
+        <div className="score-row eyebrow mb-2">
           <span>Item</span>
           <span>Score</span>
           <span />
           <span>Total</span>
           <span />
         </div>
-        {rows.map((r, i) => (
-          <div key={r.id} className="grid grid-cols-[1fr_80px_14px_80px_28px] items-center gap-2">
-            <Input aria-label="Item name" value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
-            <Input
-              aria-label="Score"
-              type="number"
-              min={0}
-              value={r.score}
-              onChange={(e) => set(i, { score: Number(e.target.value) || 0 })}
-              className={r.score > r.total ? '!border-[#b8432e]' : ''}
-            />
-            <span className="text-center font-medium text-[#8a7960]">/</span>
-            <Input
-              aria-label="Total"
-              type="number"
-              min={1}
-              value={r.total}
-              onChange={(e) => set(i, { total: Number(e.target.value) || 0 })}
-            />
-            <button
-              type="button"
-              aria-label={`Remove ${r.label}`}
-              onClick={() => confirmDelete(`“${r.label}”`) && setRows(rows.filter((_, j) => j !== i))}
-              className="cursor-pointer text-lg text-[#84561b] hover:text-[#b8432e]"
-            >
-              ×
-            </button>
-          </div>
-        ))}
+        <div className="vstack gap-2">
+          {rows.map((r, i) => (
+            <div key={r.id} className="score-row">
+              <Input aria-label="Item name" value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
+              <Input
+                aria-label="Score"
+                type="number"
+                min={0}
+                value={r.score}
+                onChange={(e) => set(i, { score: Number(e.target.value) || 0 })}
+                className={r.score > r.total ? 'border-danger' : ''}
+              />
+              <span className="text-center text-body-tertiary">/</span>
+              <Input
+                aria-label="Total"
+                type="number"
+                min={1}
+                value={r.total}
+                onChange={(e) => set(i, { total: Number(e.target.value) || 0 })}
+              />
+              <button
+                type="button"
+                aria-label={`Remove ${r.label}`}
+                onClick={() => confirmDelete(`“${r.label}”`) && setRows(rows.filter((_, j) => j !== i))}
+                className="btn-close"
+              />
+            </div>
+          ))}
+        </div>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <Btn
           v="chip"
-          className="!py-1.5 !text-[13px]"
+          size="sm"
           onClick={() =>
             setRows([
               ...rows,
@@ -295,21 +309,7 @@ export function ScoreModal({
         >
           + Add score
         </Btn>
-        <p className="text-[14px] font-semibold tabular-nums text-[#2c293e]">Average: {avg == null ? '—' : `${avg.toFixed(1)}%`}</p>
-      </div>
-      <div className="flex items-center justify-between">
-        <Btn v="ghost" onClick={onClose}>
-          Cancel
-        </Btn>
-        <Btn
-          disabled={!valid}
-          onClick={() => {
-            onSave(rows)
-            onClose()
-          }}
-        >
-          Save scores
-        </Btn>
+        <p className="fw-semibold">Average: {avg == null ? '—' : `${avg.toFixed(1)}%`}</p>
       </div>
     </Dialog>
   )
@@ -346,38 +346,56 @@ export function AttendanceModal({
         onClose={onClose}
         width={540}
         description="Log each class meeting. Late counts as half attendance."
+        footer={
+          <>
+            <p className="fw-semibold">Attendance rate: {rate == null ? '—' : `${rate.toFixed(0)}%`}</p>
+            <div className="d-flex gap-2">
+              <Btn v="ghost" onClick={onClose}>
+                Cancel
+              </Btn>
+              <Btn
+                onClick={() => {
+                  onSave(rows)
+                  onClose()
+                }}
+              >
+                Save attendance
+              </Btn>
+            </div>
+          </>
+        }
       >
-        <div className="flex flex-col gap-2">
+        <div>
           <Label aside={formatDate(date)}>Class date</Label>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Btn v="chip" className="!py-1.5 !text-[13px]" onClick={() => setCal(true)}>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <Btn v="chip" size="sm" onClick={() => setCal(true)}>
               Choose date
             </Btn>
-            <span className="mx-1 h-5 w-px bg-[#dcc69d]" />
+            <div className="vr my-1" />
             {STATUS.map((s) => (
-              <Btn key={s.v} v={status === s.v ? 'chipOn' : 'chip'} className="!py-1.5 !text-[13px]" onClick={() => setStatus(s.v)}>
+              <Btn key={s.v} v={status === s.v ? 'chipOn' : 'chip'} size="sm" onClick={() => setStatus(s.v)}>
                 {s.label}
               </Btn>
             ))}
-            <Btn className="!py-1.5 !text-[13px]" onClick={add}>
+            <Btn size="sm" onClick={add}>
               Log
             </Btn>
           </div>
         </div>
 
-        <div className="flex max-h-[34vh] flex-col gap-1.5 overflow-auto pr-1">
-          {sorted.length === 0 && <p className="py-2 text-[13.5px] text-[#6b5c47]">No classes logged yet.</p>}
+        <div className="modal-scroll vstack gap-2">
+          {sorted.length === 0 && <p className="text-body-secondary">No classes logged yet.</p>}
           {sorted.map((r) => {
             const s = STATUS.find((x) => x.v === r.status)!
             return (
-              <div key={r.date} className="flex items-center gap-3 rounded-xl border border-[#e3cfa9] bg-[#fffdf7] px-3.5 py-2">
-                <span className="size-2.5 rounded-full" style={{ background: s.color }} />
-                <span className="flex-1 text-[13.5px] font-semibold text-[#2c293e]">{formatDate(r.date)}</span>
+              <div key={r.date} className="d-flex align-items-center gap-3 rounded-2 border bg-body-tertiary px-3 py-2">
+                <span className="status-dot" style={{ background: s.color }} />
+                <span className="flex-grow-1 fw-semibold">{formatDate(r.date)}</span>
                 <select
                   aria-label="Status"
                   value={r.status}
                   onChange={(e) => setRows(rows.map((x) => (x.date === r.date ? { ...x, status: e.target.value as AttendanceStatus } : x)))}
-                  className="cursor-pointer rounded-lg border border-[#dcc69d] bg-white px-2.5 py-1 text-[13px] font-medium"
+                  className="form-select form-select-sm w-auto"
                 >
                   {STATUS.map((o) => (
                     <option key={o.v} value={o.v}>
@@ -389,32 +407,11 @@ export function AttendanceModal({
                   type="button"
                   aria-label="Remove"
                   onClick={() => confirmDelete(`the ${formatDate(r.date)} attendance record`) && setRows(rows.filter((x) => x.date !== r.date))}
-                  className="cursor-pointer text-lg text-[#84561b] hover:text-[#b8432e]"
-                >
-                  ×
-                </button>
+                  className="btn-close"
+                />
               </div>
             )
           })}
-        </div>
-
-        <div className="flex items-center justify-between">
-          <p className="text-[14px] font-semibold tabular-nums text-[#2c293e]">
-            Attendance rate: {rate == null ? '—' : `${rate.toFixed(0)}%`}
-          </p>
-          <div className="flex gap-2">
-            <Btn v="ghost" onClick={onClose}>
-              Cancel
-            </Btn>
-            <Btn
-              onClick={() => {
-                onSave(rows)
-                onClose()
-              }}
-            >
-              Save attendance
-            </Btn>
-          </div>
         </div>
       </Dialog>
       {cal && (

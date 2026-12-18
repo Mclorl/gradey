@@ -10,47 +10,31 @@ export default function Landing() {
   }
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-[#f9ae24]">
+    <div className="amber-page d-flex flex-column">
       {/* Warm cream header with patrolling pixel sprites */}
-      <header className="relative z-20 flex h-[84px] shrink-0 items-center justify-between gap-4 border-b border-[#ebc87c]/70 bg-[#fff3d1] px-5 sm:px-8 lg:px-12">
+      <header className="amber-header navbar flex-nowrap gap-3 px-3 px-sm-4 px-xl-5">
         <Wordmark />
 
-        <div aria-hidden className="pointer-events-none relative mx-4 hidden h-full flex-1 overflow-hidden md:block">
-          <img
-            src="/images/landing/walker-boy.gif"
-            alt=""
-            className="pixelated animate-patrol-boy absolute bottom-1.5 h-[56px] w-auto select-none"
-          />
-          <img
-            src="/images/landing/walker-girl.gif"
-            alt=""
-            className="pixelated animate-patrol-girl absolute bottom-1.5 h-[60px] w-auto select-none"
-          />
+        <div aria-hidden className="landing-patrol d-none d-md-block">
+          <img src="/images/landing/walker-boy.gif" alt="" height={56} className="pixelated animate-patrol-boy" />
+          <img src="/images/landing/walker-girl.gif" alt="" height={60} className="pixelated animate-patrol-girl" />
         </div>
 
-        <nav className="relative z-10 flex shrink-0 items-center gap-3">
+        <nav className="d-flex flex-shrink-0 align-items-center gap-2">
           {account && data ? (
             <button
               type="button"
               onClick={() => go(data.profile.classId ? data.settings.startupPage : 'class')}
-              className="h-11 cursor-pointer rounded-xl bg-[#2c293e] px-5 text-[14px] font-semibold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:bg-[#383450] active:scale-[0.98]"
+              className="btn btn-dark btn-lg"
             >
               Open Gradey →
             </button>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => toAuth('signin')}
-                className="h-11 cursor-pointer rounded-xl border border-[#2c293e] bg-transparent px-5 text-[14px] font-semibold text-[#2c293e] transition-all hover:-translate-y-0.5 hover:bg-[#2c293e] hover:text-[#fff3d1] active:scale-[0.98]"
-              >
+              <button type="button" onClick={() => toAuth('signin')} className="btn btn-outline-dark btn-lg">
                 Sign in
               </button>
-              <button
-                type="button"
-                onClick={() => toAuth('signup')}
-                className="h-11 cursor-pointer rounded-xl bg-[#ffb545] px-5 text-[14px] font-semibold text-[#2c293e] shadow-[0_3px_10px_rgba(247,125,49,0.22)] transition-all hover:-translate-y-0.5 hover:bg-[#ffc05c] active:scale-[0.98]"
-              >
+              <button type="button" onClick={() => toAuth('signup')} className="btn btn-primary btn-lg">
                 Sign up
               </button>
             </>
@@ -59,21 +43,15 @@ export default function Landing() {
       </header>
 
       {/* Main amber hero stage */}
-      <main className="relative flex flex-1 items-center justify-center overflow-hidden px-5 py-16">
-        <div className="absolute inset-0 overflow-hidden">
+      <main className="position-relative flex-grow-1 d-flex align-items-center justify-content-center overflow-hidden px-3 py-5">
+        <div className="amber-backdrop">
           <Stage w={1440} h={960}>
             <AmberLayers />
           </Stage>
         </div>
 
         {/* Subtle winding dotted path */}
-        <svg
-          aria-hidden
-          viewBox="0 0 1440 868"
-          fill="none"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
-          preserveAspectRatio="xMidYMid slice"
-        >
+        <svg aria-hidden viewBox="0 0 1440 868" fill="none" className="landing-trail" preserveAspectRatio="xMidYMid slice">
           <path
             d="M 795 162 C 770 232, 628 214, 622 292 C 618 355, 765 398, 822 478 C 878 556, 800 622, 898 666 C 986 704, 1030 712, 1054 762"
             stroke="#7d5824"
@@ -86,18 +64,18 @@ export default function Landing() {
         </svg>
 
         {/* Left tilted overall grade card */}
-        <div aria-hidden className="pointer-events-none absolute -left-8 top-[10%] z-10 hidden xl:block">
+        <div aria-hidden className="landing-float d-none d-xl-block" style={{ left: -32, top: '10%' }}>
           <div className="anim-float-slow">
-            <div className="-rotate-[10deg] scale-[0.92]">
+            <div style={{ transform: 'rotate(-10deg) scale(0.92)' }}>
               <ProgressGlance compact />
             </div>
           </div>
         </div>
 
         {/* Bottom-left XP chip */}
-        <div aria-hidden className="pointer-events-none absolute bottom-[11%] left-[12%] z-10 hidden lg:block">
+        <div aria-hidden className="landing-float d-none d-lg-block" style={{ left: '12%', bottom: '11%' }}>
           <div className="anim-float-alt">
-            <div className="-rotate-[8deg]">
+            <div style={{ transform: 'rotate(-8deg)' }}>
               <XpChip />
             </div>
           </div>
@@ -108,47 +86,47 @@ export default function Landing() {
           src="/images/landing/milestone-medal.svg"
           alt=""
           aria-hidden
-          className="anim-hex-float pointer-events-none absolute left-[56%] top-[4%] z-10 hidden w-[112px] select-none lg:block"
+          width={112}
+          className="landing-float anim-hex-float d-none d-lg-block"
+          style={{ left: '56%', top: '4%' }}
         />
         <img
           src="/images/landing/milestone-lightbulb.svg"
           alt=""
           aria-hidden
-          className="anim-hex-float pointer-events-none absolute right-[3%] top-[28%] z-10 hidden w-[108px] select-none lg:block"
-          style={{ animationDelay: '-1.8s' }}
+          width={108}
+          className="landing-float anim-hex-float d-none d-lg-block"
+          style={{ right: '3%', top: '28%', animationDelay: '-1.8s' }}
         />
         <img
           src="/images/landing/milestone-quiz.svg"
           alt=""
           aria-hidden
-          className="anim-hex-float pointer-events-none absolute bottom-[4%] right-[10%] z-10 hidden w-[120px] select-none lg:block"
-          style={{ animationDelay: '-3.1s' }}
+          width={120}
+          className="landing-float anim-hex-float d-none d-lg-block"
+          style={{ right: '10%', bottom: '4%', animationDelay: '-3.1s' }}
         />
 
         {/* Hero Copy */}
-        <section className="anim-stagger relative z-20 mx-auto flex max-w-[740px] flex-col items-center text-center">
-          <h1 className="text-[44px] font-extrabold leading-[1.05] tracking-[-0.035em] text-[#29263c] drop-shadow-[0_2px_10px_rgba(255,244,214,0.35)] sm:text-[62px] lg:text-[74px]">
+        <section className="landing-hero anim-stagger text-center">
+          <h1>
             Make every grade
             <br />
-            feel like <span className="text-[#fffaf0]">progress.</span>
+            feel like <span className="text-light">progress.</span>
           </h1>
-          <p className="mt-6 max-w-[580px] text-[15.5px] leading-relaxed text-[#5c421f] sm:text-[17px]">
+          <p className="landing-lead mx-auto mt-4">
             Gradey turns assignments, self-paced study journeys, and daily focus wins into a clear path forward—so you always know what to do next.
           </p>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3.5">
+          <div className="d-flex flex-wrap align-items-center justify-content-center gap-3 mt-4 pt-2">
             <button
               type="button"
               onClick={() => (account && data ? go(data.profile.classId ? data.settings.startupPage : 'class') : toAuth('signup'))}
-              className="h-13 cursor-pointer rounded-2xl bg-[#29263c] px-8 text-[15px] font-semibold text-white shadow-[0_14px_28px_rgba(41,38,60,0.3)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:bg-[#1e1b2d] hover:shadow-[0_18px_36px_rgba(41,38,60,0.38)] active:translate-y-0 active:scale-[0.98]"
+              className="btn btn-dark btn-lg shadow px-4 py-3"
             >
               Start Leveling UP!
             </button>
             {!account && (
-              <button
-                type="button"
-                onClick={() => toAuth('signin')}
-                className="h-13 cursor-pointer rounded-2xl border border-[#29263c]/25 bg-[#fff6df]/85 px-6 text-[14.5px] font-semibold text-[#29263c] backdrop-blur-xs transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:bg-[#fffaf0] hover:shadow-[0_10px_22px_rgba(94,66,42,0.16)] active:scale-[0.98]"
-              >
+              <button type="button" onClick={() => toAuth('signin')} className="btn btn-light btn-lg px-4 py-3">
                 I already have an account
               </button>
             )}

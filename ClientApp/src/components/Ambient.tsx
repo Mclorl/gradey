@@ -77,7 +77,7 @@ function PixelTree({ shade = 0, c }: { shade?: number; c: ThemeSpec['tree'] }) {
   const base = shade ? c[3] : c[1]
   const light = shade ? c[4] : c[2]
   return (
-    <svg width={16 * U} height={21 * U} viewBox="0 0 16 21" shapeRendering="crispEdges" className="block">
+    <svg width={16 * U} height={21 * U} viewBox="0 0 16 21" shapeRendering="crispEdges" className="d-block">
       <rect x={7} y={17} width={2} height={4} fill={c[5]} />
       <rect x={7} y={17} width={1} height={4} fill={c[6]} />
       {TREE_ROWS.map((w, y) => {
@@ -111,7 +111,7 @@ const WEED = [
 
 function TumbleweedSprite({ px }: { px: number }) {
   return (
-    <svg width={12 * px} height={12 * px} viewBox="0 0 12 12" shapeRendering="crispEdges" className="block">
+    <svg width={12 * px} height={12 * px} viewBox="0 0 12 12" shapeRendering="crispEdges" className="d-block">
       {WEED.flatMap((row, y) =>
         row.split('').map((c, x) =>
           c === '#' ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={(x + y) % 3 ? '#8a5a2b' : '#b07a3c'} /> : null,
@@ -123,7 +123,7 @@ function TumbleweedSprite({ px }: { px: number }) {
 
 function PixelCloud({ px, c }: { px: number; c: [string, string] }) {
   return (
-    <svg width={32 * px} height={12 * px} viewBox="0 0 32 12" shapeRendering="crispEdges" className="block">
+    <svg width={32 * px} height={12 * px} viewBox="0 0 32 12" shapeRendering="crispEdges" className="d-block">
       <rect x={8} y={1} width={10} height={5} fill={c[0]} />
       <rect x={18} y={3} width={8} height={4} fill={c[0]} />
       <rect x={4} y={4} width={23} height={4} fill={c[0]} />
@@ -136,7 +136,7 @@ function PixelCloud({ px, c }: { px: number; c: [string, string] }) {
 
 function PixelBird({ color }: { color: string }) {
   return (
-    <svg width={40} height={16} viewBox="0 0 10 4" shapeRendering="crispEdges" className="block">
+    <svg width={40} height={16} viewBox="0 0 10 4" shapeRendering="crispEdges" className="d-block">
       <g style={{ transformOrigin: '50% 75%', animation: 'flap 0.5s steps(2) infinite' }}>
         <rect x={0} y={0} width={1} height={1} fill={color} />
         <rect x={9} y={0} width={1} height={1} fill={color} />
@@ -150,7 +150,7 @@ function PixelBird({ color }: { color: string }) {
 
 function PixelFish() {
   return (
-    <svg width={8 * 5} height={4 * 5} viewBox="0 0 8 4" shapeRendering="crispEdges" className="block">
+    <svg width={8 * 5} height={4 * 5} viewBox="0 0 8 4" shapeRendering="crispEdges" className="d-block">
       <rect x={1} y={1} width={5} height={2} fill="#f28a3a" />
       <rect x={2} y={0} width={3} height={1} fill="#f6a85c" />
       <rect x={6} y={0} width={2} height={1} fill="#d86a24" />
@@ -206,12 +206,12 @@ export function AmbientUnder({ theme = 'meadow' }: { theme?: AmbientTheme }) {
   ]
 
   return (
-    <div className="pointer-events-none absolute inset-0" aria-hidden>
+    <div className="map-layer" aria-hidden>
       {/* Castle: breathing window light, throne glow and drifting dust */}
       {windows.map((w, i) => (
         <div
           key={i}
-          className="absolute rounded-full"
+          className="position-absolute rounded-circle"
           style={{
             left: w.x - w.w * 0.4,
             top: w.y - w.h * 0.2,
@@ -223,7 +223,7 @@ export function AmbientUnder({ theme = 'meadow' }: { theme?: AmbientTheme }) {
         />
       ))}
       <div
-        className="absolute rounded-full"
+        className="position-absolute rounded-circle"
         style={{
           left: 732 - 260,
           top: 360 - 220,
@@ -236,8 +236,8 @@ export function AmbientUnder({ theme = 'meadow' }: { theme?: AmbientTheme }) {
       {data.motes.map((m, i) => (
         <span
           key={i}
-          className="absolute block size-[6px]"
-          style={css({ background: t.mote, left: m.x, top: m.y, '--dx': m.dx, animation: `float-up ${m.d}s linear ${m.delay}s infinite` })}
+          className="position-absolute"
+          style={css({ background: t.mote, left: m.x, top: m.y, width: 6, height: 6, '--dx': m.dx, animation: `float-up ${m.d}s linear ${m.delay}s infinite` })}
         />
       ))}
 
@@ -245,14 +245,14 @@ export function AmbientUnder({ theme = 'meadow' }: { theme?: AmbientTheme }) {
       {data.streaks.map((s, i) => (
         <span
           key={i}
-          className="absolute block h-[4px] w-[64px]"
-          style={{ background: t.streak, left: s.x, top: s.y, animation: `streak ${s.d}s ease-out ${s.delay}s infinite` }}
+          className="position-absolute"
+          style={{ background: t.streak, left: s.x, top: s.y, width: 64, height: 4, animation: `streak ${s.d}s ease-out ${s.delay}s infinite` }}
         />
       ))}
 
       {/* Ocean: rolling shimmer, wave crests and glints */}
       <div
-        className="absolute left-0 right-0"
+        className="position-absolute start-0 end-0"
         style={{
           top: 3260,
           height: 1000,
@@ -270,7 +270,7 @@ export function AmbientUnder({ theme = 'meadow' }: { theme?: AmbientTheme }) {
           height={2 * U}
           viewBox="0 0 6 2"
           shapeRendering="crispEdges"
-          className="absolute"
+          className="position-absolute"
           style={{ left: w.x, top: w.y, animation: `wave-drift ${w.d}s ease-in-out ${w.delay}s infinite` }}
         >
           <rect x={0} y={1} width={1} height={1} fill={t.wave[0]} />
@@ -282,8 +282,8 @@ export function AmbientUnder({ theme = 'meadow' }: { theme?: AmbientTheme }) {
       {data.sparkles.map((s, i) => (
         <span
           key={i}
-          className="absolute block h-[4px] w-[15px]"
-          style={{ background: t.sparkle, left: s.x, top: s.y, animation: `twinkle ${s.d}s ease-in-out ${s.delay}s infinite` }}
+          className="position-absolute"
+          style={{ background: t.sparkle, left: s.x, top: s.y, width: 15, height: 4, animation: `twinkle ${s.d}s ease-in-out ${s.delay}s infinite` }}
         />
       ))}
     </div>
@@ -356,12 +356,12 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
   }, [])
 
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+    <div className="map-layer overflow-hidden" aria-hidden>
       {/* Forest: swaying pines */}
       {TREES.map((tr, i) => (
         <div
           key={i}
-          className="absolute"
+          className="position-absolute"
           style={{
             left: tr.x,
             top: tr.y - 21 * U,
@@ -375,17 +375,19 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
       {data.leaves.map((l, i) => (
         <span
           key={i}
-          className="absolute block h-[8px] w-[12px]"
-          style={css({ left: l.x, top: l.y, background: t.leaves[Math.floor(l.pick * t.leaves.length)], '--dx': l.dx, animation: `leaf-fall ${l.d}s linear ${l.delay}s infinite` })}
+          className="position-absolute"
+          style={css({ left: l.x, top: l.y, width: 12, height: 8, background: t.leaves[Math.floor(l.pick * t.leaves.length)], '--dx': l.dx, animation: `leaf-fall ${l.d}s linear ${l.delay}s infinite` })}
         />
       ))}
       {data.flies.map((f, i) => (
         <span
           key={i}
-          className="absolute block size-[7px] rounded-full"
+          className="position-absolute rounded-circle"
           style={{
             left: f.x,
             top: f.y,
+            width: 7,
+            height: 7,
             background: t.fly[0],
               boxShadow: `0 0 12px 4px ${t.fly[1]}`,
             animation: `firefly ${f.d}s ease-in-out ${f.delay}s infinite`,
@@ -395,10 +397,10 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
 
       {/* Desert: rolling tumbleweeds */}
       {t.tumble && TUMBLEWEEDS.map((w, i) => (
-        <div key={i} className="absolute left-0" style={{ top: w.y - 12 * w.px, animation: `drift-x ${w.d}s linear ${w.delay}s infinite` }}>
+        <div key={i} className="position-absolute start-0" style={{ top: w.y - 12 * w.px, animation: `drift-x ${w.d}s linear ${w.delay}s infinite` }}>
           <span
-            className="absolute left-1/2 block rounded-[50%] bg-[#5e3d1c]"
-            style={{ top: 12 * w.px - 4, width: 10 * w.px, height: 2.4 * w.px, animation: 'shadow-squash 1.1s infinite' }}
+            className="position-absolute rounded-circle"
+            style={{ left: '50%', background: '#5e3d1c', top: 12 * w.px - 4, width: 10 * w.px, height: 2.4 * w.px, animation: 'shadow-squash 1.1s infinite' }}
           />
           <div style={{ animation: 'bounce-y 1.1s infinite' }}>
             <div style={{ animation: 'spin 0.9s linear infinite' }}>
@@ -410,15 +412,15 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
 
       {/* Ocean: jumping fish */}
       {FISH.map((f, i) => (
-        <div key={i} className="absolute" style={{ left: f.x, top: f.y }}>
+        <div key={i} className="position-absolute" style={{ left: f.x, top: f.y }}>
           {t.fish && (
             <div style={{ animation: `fish-jump ${f.d}s ease-in-out ${f.delay}s infinite` }}>
               <PixelFish />
             </div>
           )}
           <span
-            className="absolute left-[140px] top-[14px] block h-[14px] w-[46px] rounded-[50%] border-[3px]"
-            style={{ borderColor: t.ring, animation: `splash ${f.d}s ease-out ${f.delay}s infinite` }}
+            className="position-absolute rounded-circle"
+            style={{ left: 140, top: 14, width: 46, height: 14, border: `3px solid ${t.ring}`, animation: `splash ${f.d}s ease-out ${f.delay}s infinite` }}
           />
         </div>
       ))}
@@ -427,14 +429,14 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
       {FLOCKS.map((f, i) => (
         <div
           key={i}
-          className="absolute left-0"
+          className="position-absolute start-0"
           style={{ top: f.y, animation: `${f.rev ? 'drift-x-rev' : 'drift-x'} ${f.d}s linear ${f.delay}s infinite` }}
         >
-          <div className={f.rev ? '-scale-x-100' : ''}>
-            <div className="relative h-[70px] w-[130px]">
-              <div className="absolute left-0 top-[20px]"><PixelBird color={t.birds[f.color === '#ffffff' ? 0 : 1]} /></div>
-              <div className="absolute left-[52px] top-0"><PixelBird color={t.birds[f.color === '#ffffff' ? 0 : 1]} /></div>
-              <div className="absolute left-[86px] top-[38px]"><PixelBird color={t.birds[f.color === '#ffffff' ? 0 : 1]} /></div>
+          <div style={{ transform: f.rev ? 'scaleX(-1)' : undefined }}>
+            <div className="position-relative" style={{ width: 130, height: 70 }}>
+              <div className="position-absolute" style={{ left: 0, top: 20 }}><PixelBird color={t.birds[f.color === '#ffffff' ? 0 : 1]} /></div>
+              <div className="position-absolute" style={{ left: 52, top: 0 }}><PixelBird color={t.birds[f.color === '#ffffff' ? 0 : 1]} /></div>
+              <div className="position-absolute" style={{ left: 86, top: 38 }}><PixelBird color={t.birds[f.color === '#ffffff' ? 0 : 1]} /></div>
             </div>
           </div>
         </div>
@@ -444,12 +446,12 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
       {CLOUDS.map((c, i) => (
         <div
           key={i}
-          className="absolute left-0"
+          className="position-absolute start-0"
           style={{ top: c.y, animation: `${c.rev ? 'drift-x-rev' : 'drift-x'} ${c.d}s linear ${c.delay}s infinite` }}
         >
           <span
-            className="absolute block rounded-[50%] bg-[#0b1d2a]"
-            style={{ left: 40, top: 160, width: 28 * c.px, height: 6 * c.px, opacity: 0.1 }}
+            className="position-absolute rounded-circle"
+            style={{ background: '#0b1d2a', left: 40, top: 160, width: 28 * c.px, height: 6 * c.px, opacity: 0.1 }}
           />
           <div style={{ opacity: t.cloudOpacity }}>
             <PixelCloud px={c.px} c={t.cloud} />
@@ -461,7 +463,7 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
         data.snow.map((f, i) => (
           <span
             key={`s${i}`}
-            className="absolute block bg-white"
+            className="position-absolute bg-white"
             style={css({ left: f.x, top: f.y, width: f.s, height: f.s, opacity: 0.9, '--dx': f.dx, animation: `leaf-fall ${f.d}s linear ${f.delay}s infinite` })}
           />
         ))}
@@ -469,7 +471,7 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
         data.embers.map((e, i) => (
           <span
             key={`e${i}`}
-            className="absolute block"
+            className="position-absolute"
             style={css({
               left: e.x,
               top: e.y,
@@ -486,7 +488,7 @@ export function AmbientOver({ theme = 'meadow' }: { theme?: AmbientTheme }) {
         data.stars.map((st, i) => (
           <span
             key={`t${i}`}
-            className="absolute block bg-white"
+            className="position-absolute bg-white"
             style={{ left: st.x, top: st.y, width: st.s, height: st.s, boxShadow: '0 0 8px 2px rgba(220,200,255,0.8)', animation: `twinkle ${st.d}s ease-in-out ${st.delay}s infinite` }}
           />
         ))}

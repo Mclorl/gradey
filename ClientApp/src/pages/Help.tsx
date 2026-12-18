@@ -58,106 +58,91 @@ export default function Help() {
   return (
     <PageWrap>
       <div>
-        <h1 className="text-[28px] font-extrabold tracking-[-0.025em] text-[#2c293e] sm:text-[32px]">Help &amp; Support</h1>
-        <p className="mt-1 text-[14.5px] text-[#66563c]">Find quick answers or reach out directly to the Gradey team.</p>
+        <h1>Help &amp; Support</h1>
+        <p className="mt-1 text-body-secondary">Find quick answers or reach out directly to the Gradey team.</p>
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Card className="flex flex-col gap-4 p-6">
-          <h2 className="text-[19px] font-bold text-[#2c293e]">Frequently Asked Questions</h2>
-          <label className="relative flex h-11 items-center rounded-xl border border-[#d6c29d] bg-white px-3.5 focus-within:border-[#c88d32] focus-within:ring-3 focus-within:ring-[#ffb545]/30">
-            <img alt="" className="size-4 shrink-0 opacity-75" src="/assets/bd8785a2ad7b755d.svg" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search help topics…"
-              aria-label="Search help topics"
-              className="ml-2.5 w-full bg-transparent text-[14px] text-[#2c293e] outline-none placeholder:text-[#9c8a70]"
-            />
-          </label>
+      <div className="row g-4">
+        <div className="col-lg-7">
+          <Card bodyClassName="vstack gap-3">
+            <h2>Frequently Asked Questions</h2>
+            <div className="input-group">
+              <span className="input-group-text">
+                <img alt="" width={16} height={16} src="/assets/bd8785a2ad7b755d.svg" />
+              </span>
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search help topics…"
+                aria-label="Search help topics"
+                className="form-control"
+              />
+            </div>
 
-          <div className="flex flex-col gap-2.5">
             {list.length === 0 && (
-              <p className="py-3 text-[13.5px] text-[#7a6950]">No answers match “{q}”. Send us a message on the right.</p>
+              <p className="text-body-tertiary">No answers match “{q}”. Send us a message on the right.</p>
             )}
-            {list.map((f) => {
-              const i = FAQ.indexOf(f)
-              const on = open === i
-              return (
-                <div
-                  key={f.q}
-                  className={`rounded-xl border transition-colors ${
-                    on ? 'border-[#d4b06b] bg-[#fff3d1]' : 'border-[#e6d3ad] bg-white'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    aria-expanded={on}
-                    onClick={() => setOpen(on ? -1 : i)}
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left"
-                  >
-                    <span className="text-[14.5px] font-semibold text-[#2c293e]">{f.q}</span>
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#2c293e"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className={`shrink-0 transition-transform duration-200 ${on ? 'rotate-180' : ''}`}
-                      aria-hidden
-                    >
-                      <path d="M6 9l6 6 6-6" />
-                    </svg>
-                  </button>
-                  {on && <p className="anim-accordion-in px-4 pb-4 text-[13.5px] leading-relaxed text-[#524636]">{f.a}</p>}
-                </div>
-              )
-            })}
-          </div>
-        </Card>
+            <div className="accordion">
+              {list.map((f) => {
+                const i = FAQ.indexOf(f)
+                const on = open === i
+                return (
+                  <div key={f.q} className={`accordion-item ${on ? 'open' : ''}`}>
+                    <h3 className="accordion-header">
+                      <button
+                        type="button"
+                        aria-expanded={on}
+                        onClick={() => setOpen(on ? -1 : i)}
+                        className={`accordion-button ${on ? '' : 'collapsed'}`}
+                      >
+                        {f.q}
+                      </button>
+                    </h3>
+                    {on && <p className="accordion-body text-body-secondary anim-accordion-in">{f.a}</p>}
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+        </div>
 
-        <Card className="flex flex-col gap-4 p-6">
-          <h2 className="text-[19px] font-bold text-[#2c293e]">Report an Issue</h2>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13.5px] font-semibold text-[#2c293e]">Topic</span>
-            <select
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              className="h-11 cursor-pointer rounded-xl border border-[#d6c29d] bg-white px-3 text-[14px] font-medium text-[#2c293e] outline-none focus:border-[#c88d32] focus:ring-3 focus:ring-[#ffb545]/30"
-            >
-              {TOPICS.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13.5px] font-semibold text-[#2c293e]">Description</span>
-            <textarea
-              value={desc}
-              onChange={(e) => setDesc(e.target.value)}
-              rows={6}
-              placeholder="Describe what happened or share a suggestion…"
-              className="resize-none rounded-xl border border-[#d6c29d] bg-white px-3.5 py-2.5 text-[14px] leading-relaxed text-[#2c293e] outline-none placeholder:text-[#9c8a70] focus:border-[#c88d32] focus:ring-3 focus:ring-[#ffb545]/30"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={!desc.trim()}
-            onClick={send}
-            className="h-11 w-full cursor-pointer rounded-xl bg-[#2c293e] text-[14.5px] font-semibold text-[#fffbf4] transition-all hover:bg-[#383450] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            Send Message
-          </button>
-          <p className="text-center text-[12px] text-[#7a6950]">
-            Or email us at{' '}
-            <a className="font-semibold text-[#84561b] underline" href={`mailto:${SUPPORT_EMAIL}`}>
-              {SUPPORT_EMAIL}
-            </a>
-          </p>
-        </Card>
+        <div className="col-lg-5">
+          <Card bodyClassName="vstack gap-3">
+            <h2>Report an Issue</h2>
+            <div>
+              <label htmlFor="help-topic" className="form-label">
+                Topic
+              </label>
+              <select id="help-topic" value={topic} onChange={(e) => setTopic(e.target.value)} className="form-select">
+                {TOPICS.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="help-description" className="form-label">
+                Description
+              </label>
+              <textarea
+                id="help-description"
+                value={desc}
+                onChange={(e) => setDesc(e.target.value)}
+                rows={6}
+                placeholder="Describe what happened or share a suggestion…"
+                className="form-control"
+              />
+            </div>
+            <button type="button" disabled={!desc.trim()} onClick={send} className="btn btn-dark btn-lg w-100">
+              Send Message
+            </button>
+            <p className="text-center small text-body-tertiary">
+              Or email us at{' '}
+              <a className="fw-semibold" href={`mailto:${SUPPORT_EMAIL}`}>
+                {SUPPORT_EMAIL}
+              </a>
+            </p>
+          </Card>
+        </div>
       </div>
     </PageWrap>
   )

@@ -120,7 +120,7 @@ export default function JourneyMap(props: Props) {
   return (
     <div
       ref={ref}
-      className={`map-scroller absolute inset-0 select-none overflow-auto overscroll-contain ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+      className={`map-scroller ${dragging ? 'map-dragging' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
@@ -133,30 +133,26 @@ export default function JourneyMap(props: Props) {
       }}
     >
       {ready && (
-        <div className="relative" style={{ width: WORLD_W * scale, height: WORLD_H * scale }}>
+        <div className="position-relative" style={{ width: WORLD_W * scale, height: WORLD_H * scale }}>
           <div
-            className="absolute left-0 top-0 overflow-clip"
-            style={{ width: WORLD_W, height: WORLD_H, transform: `scale(${scale})`, transformOrigin: '0 0' }}
+            className="map-world"
+            style={{ width: WORLD_W, height: WORLD_H, transform: `scale(${scale})` }}
             onClick={(e) => {
               if (e.target === e.currentTarget) onCloseCard()
             }}
           >
-            <div className="pointer-events-none absolute inset-0">
+            <div className="map-layer">
               {variant.src ? (
                 <>
-                  <img alt="" draggable={false} decoding="async" className="pointer-events-none absolute inset-0 size-full max-w-none object-cover" src={variant.src} />
+                  <img alt="" draggable={false} decoding="async" className="map-image object-fit-cover" src={variant.src} />
                   {ambient && <AmbientUnder theme={variant.theme} />}
                 </>
               ) : (
                 <>
-                  <img alt="" draggable={false} className="pixelated pointer-events-none absolute left-[-0.01%] top-[-0.01%] size-full max-w-none" src="/assets/84d8a.png" />
+                  <img alt="" draggable={false} className="map-image pixelated" src="/assets/84d8a.png" />
                   {ambient && <AmbientUnder />}
-                  <img alt="" draggable={false} className="pixelated pointer-events-none absolute inset-0 size-full max-w-none object-cover" src="/assets/2e93e.png" />
-                  <div className="pointer-events-none absolute left-[762.79px] top-[2912.74px] h-0 w-[271.856px]">
-                    <div className="absolute inset-[-12px_-4.41%]">
-                      <img alt="" className="block size-full max-w-none" src="/assets/66ec1.svg" />
-                    </div>
-                  </div>
+                  <img alt="" draggable={false} className="map-image pixelated object-fit-cover" src="/assets/2e93e.png" />
+                  <img alt="" className="map-bridge" src="/assets/66ec1.svg" />
                 </>
               )}
               {ambient && <AmbientOver theme={variant.theme} />}
@@ -168,17 +164,17 @@ export default function JourneyMap(props: Props) {
                   key={s.stage}
                   type="button"
                   onClick={() => onSelectStage(s.stage)}
-                  className="absolute z-10 h-[68px] cursor-pointer overflow-clip rounded-xl border-[3px] border-[#5e422a] bg-[#fff3d1] shadow-[0_6px_0_#5e422a] transition-all duration-150 hover:-translate-y-1 hover:bg-[#ffe9b2] active:translate-y-0.5"
+                  className="map-sign map-stage-sign"
                   style={{ left: s.x, top: s.y, width: s.w }}
                 >
-                  <span className="font-zilla absolute top-[15px] whitespace-pre text-[23px] leading-normal text-[#454545]" style={{ left: s.textLeft }}>
+                  <span className="font-zilla" style={{ left: s.textLeft }}>
                     {s.text}
                   </span>
                 </button>
               ))}
 
-            <div className="absolute left-[430px] top-[5628px] z-10 flex h-[68px] w-[650px] items-center justify-center overflow-clip rounded-xl border-[3px] border-[#5e422a] bg-[#fff3d1] px-8 shadow-[0_6px_0_#5e422a]">
-              <p className="w-full truncate text-center text-[18px] font-bold text-[#3d3328]" title={title}>
+            <div className="map-sign map-title-sign">
+              <p className="fs-5 fw-bold text-truncate" title={title}>
                 {title}
               </p>
             </div>
@@ -193,20 +189,9 @@ export default function JourneyMap(props: Props) {
               />
             ))}
 
-            <div className="absolute left-[1390px] top-[2272px] z-10 h-[60px] w-[33px]">
-              <div className="flex size-full items-center justify-center">
-                <div className="flex-none -rotate-90">
-                  <button
-                    type="button"
-                    aria-label="Toggle leaderboard"
-                    onClick={onOpenLeaderboard}
-                    className="relative block h-[33px] w-[60px] cursor-pointer transition-transform duration-150 hover:-translate-y-1 active:scale-90"
-                  >
-                    <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/ff32c.svg" />
-                  </button>
-                </div>
-              </div>
-            </div>
+            <button type="button" aria-label="Toggle leaderboard" onClick={onOpenLeaderboard} className="map-board-tab">
+              <img alt="" width={60} height={33} src="/assets/ff32c.svg" />
+            </button>
 
             {selected && (
               <TaskCard
@@ -247,29 +232,21 @@ function LevelButton({ level, status, selected, onClick }: { level: Level; statu
         setPop((p) => p + 1)
         onClick()
       }}
-      className="group absolute z-20 cursor-pointer rounded-full outline-none focus-visible:ring-8 focus-visible:ring-[#ffcd52]"
+      className="level-btn"
       style={{ left: level.x, top: level.y, width: level.size, height: level.size }}
     >
-      {status === 'available' && (
-        <span className="anim-ring pointer-events-none absolute bottom-[14%] left-1/2 block h-[34%] w-[78%] rounded-[50%] border-[6px] border-[#ffcd52]" />
-      )}
-      {selected && (
-        <span className="pointer-events-none absolute bottom-[12%] left-1/2 block h-[30%] w-[74%] -translate-x-1/2 rounded-[50%] bg-[#fff3a8]/45 blur-[6px]" />
-      )}
-      <span key={pop} className={`block size-full ${pop ? 'anim-level-pop' : ''}`}>
-        <span className={`block size-full transition-transform duration-200 group-hover:-translate-y-2 group-active:scale-90 ${status === 'available' ? 'anim-level-bob' : ''}`}>
+      {status === 'available' && <span className="level-ring anim-ring" />}
+      {selected && <span className="level-glow" />}
+      <span key={pop} className={`level-face ${pop ? 'anim-level-pop' : ''}`}>
+        <span className={`level-face level-lift ${status === 'available' ? 'anim-level-bob' : ''}`}>
           <img
             alt=""
             draggable={false}
-            className="pixelated pointer-events-none absolute inset-0 size-full max-w-none object-cover transition-[filter,opacity] duration-500"
+            className="level-art pixelated"
             style={{ filter, opacity: status === 'locked' ? 0.8 : 1 }}
             src={src}
           />
-          {status === 'completed' && (
-            <span className="anim-level-pop pointer-events-none absolute left-[62%] top-[14%] block size-[30%]">
-              <img alt="" className="pixelated size-full" src="/assets/2a7c5.png" />
-            </span>
-          )}
+          {status === 'completed' && <img alt="" className="level-check pixelated anim-level-pop" src="/assets/2a7c5.png" />}
           {status === 'locked' && <LockBadge />}
         </span>
       </span>
@@ -279,7 +256,7 @@ function LevelButton({ level, status, selected, onClick }: { level: Level; statu
 
 function LockBadge() {
   return (
-    <svg viewBox="0 0 8 9" shapeRendering="crispEdges" className="pointer-events-none absolute left-[64%] top-[16%] block w-[20%]" aria-hidden>
+    <svg viewBox="0 0 8 9" shapeRendering="crispEdges" className="level-lock" aria-hidden>
       <rect x={2} y={0} width={4} height={1} fill="#2c293e" />
       <rect x={1} y={1} width={1} height={3} fill="#2c293e" />
       <rect x={6} y={1} width={1} height={3} fill="#2c293e" />
@@ -295,14 +272,14 @@ function ExpBurst({ level, confetti }: { level: Level; confetti: boolean }) {
   const cy = level.y + level.size / 2
   const colors = ['#ffcd52', '#f67d28', '#286947', '#ffffff', '#5e422a']
   return (
-    <div className="pointer-events-none absolute z-40" style={{ left: cx, top: cy }}>
+    <div className="exp-burst" style={{ left: cx, top: cy }}>
       {Array.from({ length: confetti ? 18 : 0 }, (_, i) => {
         const ang = (i / 18) * Math.PI * 2
         const dist = 120 + (i % 3) * 50
         return (
           <span
             key={i}
-            className="anim-confetti absolute block size-[14px]"
+            className="exp-confetti anim-confetti"
             style={
               {
                 background: colors[i % colors.length],
@@ -314,9 +291,9 @@ function ExpBurst({ level, confetti }: { level: Level; confetti: boolean }) {
           />
         )
       })}
-      <div className="anim-exp-rise absolute left-0 top-[-40px] flex items-center gap-2 whitespace-nowrap rounded-xl border-[3px] border-[#5e422a] bg-[#fff3d1] px-4 py-2 shadow-[0_8px_0_#5e422a]">
-        <img alt="" src="/assets/d70eb.svg" className="size-9" />
-        <span className="text-[28px] font-bold text-[#286947]">+{level.exp} EXP</span>
+      <div className="exp-banner anim-exp-rise">
+        <img alt="" src="/assets/d70eb.svg" width={36} height={36} />
+        <span className="text-success">+{level.exp} EXP</span>
       </div>
     </div>
   )
