@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useUser } from '../lib/AppContext'
-import { stats } from '../lib/game'
+import { achievements, COSMETIC_UNLOCKS, cosmeticKey, isCosmeticUnlocked, stats } from '../lib/game'
 import { PHASE_META, usePomodoro } from '../lib/PomodoroContext'
 import type { Page } from '../lib/types'
 import { AvatarBubble } from './Character'
@@ -149,6 +149,10 @@ export default function Nav({
   const [open, setOpen] = useState<'more' | 'avatar' | null>(null)
 
   const pendingInvites = data.incoming.length
+  const claimableAchievements = achievements(data).filter((a) => a.earned && !a.claimed).length
+  const seenCos = new Set((data as any).seenCosmetics ?? [])
+  const newCosmetics = COSMETIC_UNLOCKS.filter((u) => isCosmeticUnlocked(data, u.kind, u.index) && !seenCos.has(cosmeticKey(u.kind, u.index))).length
+  const moreDot = pendingInvites > 0 || claimableAchievements > 0 || newCosmetics > 0
   const pomoMm = String(Math.floor(pomo.left / 60)).padStart(2, '0')
   const pomoSs = String(pomo.left % 60).padStart(2, '0')
   const pomoMeta = PHASE_META[pomo.phase]
@@ -158,9 +162,9 @@ export default function Nav({
     { label: 'Pomodoro Timer', action: 'pomodoro', hideFrom: 'lg' },
     { label: 'Profile', page: 'profile', hideFrom: 'md' },
     { label: 'Grades', page: 'grades', hideFrom: 'md' },
-    { label: 'Achievements', page: 'achievements' },
+    { label: 'Achievements', page: 'achievements', badge: claimableAchievements },
     { label: 'Manage subjects', page: 'manage' },
-    { label: 'Customize character', page: 'customize' },
+    { label: 'Customize character', page: 'customize', badge: newCosmetics },
     { label: 'Friends & Leaderboard', page: 'friends', badge: pendingInvites },
     { label: 'Settings', page: 'settings' },
     { label: 'Help & Support', page: 'help', secondary: true },
@@ -292,7 +296,7 @@ export default function Nav({
             onClick={() => setOpen(open === 'more' ? null : 'more')}
           >
             <img alt="" width={20} height={20} src="/assets/092ee.svg" />
-            {pendingInvites > 0 && <span className="nav-dot" />}
+            {moreDot && <span className="nav-dot" />}
           </NavButton>
           {open === 'more' && (
             <DropdownMenu title="More Options" items={moreItems} onPick={pick} onClose={() => setOpen(null)} currentPage={page} />

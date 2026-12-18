@@ -330,3 +330,23 @@ export function Toast({ msg }: { msg: { id: number; msg: string } | null }) {
     document.body,
   )
 }
+
+export function NoticeToast({ title, body, onClick, onClose }: { title: string; body: string; onClick?: () => void; onClose: () => void }) {
+  return createPortal(
+    <div className="toast-container position-fixed bottom-0 end-0 p-3" style={{ zIndex: 1100 }}>
+      <div className="toast show anim-toast-in border-0" role="status" aria-live="polite" style={{ minWidth: 300, maxWidth: 360, cursor: onClick ? 'pointer' : 'default', background: '#fff4d4', color: '#2c293e', boxShadow: '0 10px 28px rgba(44,41,62,.22)' }} onClick={onClick}>
+        <div className="toast-body p-3">
+          <div className="d-flex align-items-start gap-2">
+            <span className="mt-1 d-inline-block rounded-circle flex-shrink-0" style={{ width: 10, height: 10, background: '#e74c3c', boxShadow: '0 0 0 3px rgba(231,76,60,.18)' }} />
+            <div className="flex-grow-1">
+              <p className="fw-bold mb-1">{title}</p>
+              <p className="small mb-0" style={{ color: '#6d5c45' }}>{body}</p>
+            </div>
+            <button type="button" className="btn-close ms-1" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); onClose() }} />
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}

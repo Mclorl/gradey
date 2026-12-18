@@ -393,6 +393,45 @@ export interface Achievement {
   claimed: boolean
 }
 
+export type CosmeticKind = 'hair' | 'clothes'
+export interface CosmeticUnlock {
+  kind: CosmeticKind
+  index: number
+  achievementIds: string[]
+}
+
+export const COSMETIC_UNLOCKS: CosmeticUnlock[] = [
+  { kind: 'hair', index: 4, achievementIds: ['first-step'] },
+  { kind: 'hair', index: 5, achievementIds: ['knowledge-seeker'] },
+  { kind: 'hair', index: 6, achievementIds: ['consistency'] },
+  { kind: 'hair', index: 7, achievementIds: ['castle'] },
+  { kind: 'clothes', index: 4, achievementIds: ['master-of-tasks'] },
+  { kind: 'clothes', index: 5, achievementIds: ['scholar'] },
+  { kind: 'clothes', index: 6, achievementIds: ['high-achiever'] },
+  { kind: 'clothes', index: 7, achievementIds: ['level5'] },
+]
+
+export const cosmeticKey = (kind: CosmeticKind, index: number) => `${kind}:${index}`
+
+export function cosmeticUnlockFor(kind: CosmeticKind, index: number) {
+  return COSMETIC_UNLOCKS.find((u) => u.kind === kind && u.index === index) ?? null
+}
+
+export function isCosmeticUnlocked(d: UserData, kind: CosmeticKind, index: number) {
+  const rule = cosmeticUnlockFor(kind, index)
+  if (!rule) return true
+  const earned = new Set(achievements(d).filter((a) => a.earned).map((a) => a.id))
+  return rule.achievementIds.every((id) => earned.has(id))
+}
+
+export function cosmeticUnlockText(d: UserData, kind: CosmeticKind, index: number) {
+  const rule = cosmeticUnlockFor(kind, index)
+  if (!rule) return ''
+  const byId = new Map(achievements(d).map((a) => [a.id, a]))
+  const names = rule.achievementIds.map((id) => byId.get(id)?.name ?? id)
+  return names.length === 1 ? `Unlock by completing: ${names[0]}` : `Unlock by completing: ${names.join(', ')}`
+}
+
 export function achievements(d: UserData): Achievement[] {
   const levelsDone = d.tracks.reduce((s, t) => s + t.levels.filter((l) => l.done).length, 0)
   const tracksDone = d.tracks.filter((t) => t.levels.length && t.levels.every((l) => l.done)).length

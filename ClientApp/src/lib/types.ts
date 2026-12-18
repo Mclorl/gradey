@@ -193,6 +193,8 @@ export interface UserData {
   outgoing: string[]
   questsDone: { date: string; ids: string[] }
   claimedAchievements: string[]
+  seenCosmetics: string[]
+  seenAchievementUnlocks: string[]
   settings: Settings
   lastActive: string
 }

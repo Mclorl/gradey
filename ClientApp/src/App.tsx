@@ -3,7 +3,8 @@ import CloudCurtain, { CLOUD_MS } from './components/CloudCurtain'
 import LoadingScreen from './components/LoadingScreen'
 import LogoutModal from './components/LogoutModal'
 import Nav from './components/Nav'
-import { Toast } from './components/ui'
+import { NoticeToast, Toast } from './components/ui'
+import { achievements } from './lib/game'
 import { AppProvider, LOADING_MS, useApp } from './lib/AppContext'
 import { PomodoroProvider, usePomodoro } from './lib/PomodoroContext'
 import type { MvcBootstrap, Page } from './lib/types'
@@ -53,12 +54,27 @@ function StandaloneLoading({ bootstrap }: { bootstrap: MvcBootstrap }) {
 }
 
 function Shell() {
-  const { account, data, archive, selectSemester, page, go, signOut, toastMsg, loading, sessionExpired, reauthenticate } = useApp()
+  const { account, data, allData, archive, selectSemester, page, go, signOut, toastMsg, loading, sessionExpired, reauthenticate, update } = useApp()
   const pomo = usePomodoro()
+  const [achNotice, setAchNotice] = useState<string | null>(null)
   const [curtain, setCurtain] = useState(false)
   const [logout, setLogout] = useState(false)
   const busy = useRef(false)
   const clouds = data?.settings.cloudTransitions ?? true
+
+  // pending achievement notice (global, bottom-right)
+  useEffect(() => {
+    if (!allData || achNotice) return
+    const next = achievements(allData).find((a) => a.earned && !a.claimed && !(allData.seenAchievementUnlocks ?? []).includes(a.id))
+    if (next) setAchNotice(next.id)
+  }, [allData, achNotice])
+
+  // Dismiss the notice if the achievement was claimed or seen elsewhere.
+  useEffect(() => {
+    if (!allData || !achNotice) return
+    const a = achievements(allData).find((x) => x.id === achNotice)
+    if (!a || a.claimed || (allData.seenAchievementUnlocks ?? []).includes(a.id)) setAchNotice(null)
+  }, [allData, achNotice])
 
   const withClouds = useCallback(
     (mid: () => void, after?: () => void) => {
@@ -184,6 +200,18 @@ function Shell() {
       {account && data && <TimerModal />}
       <CloudCurtain closed={curtain} />
       {loading && <LoadingScreen duration={LOADING_MS} leaving={loading === 'leaving'} />}
+      {achNotice && data && (() => {
+        const a = achievements(data).find((x) => x.id === achNotice)
+        if (!a || a.claimed || (data.seenAchievementUnlocks ?? []).includes(a.id)) return null
+        return (
+          <NoticeToast
+            title="Achievement completed!"
+            body={`${a.name} is ready to claim.`}
+            onClick={() => { update((d) => { const l = d.seenAchievementUnlocks ?? (d.seenAchievementUnlocks = []); if (!l.includes(a.id)) l.push(a.id) }); setAchNotice(null); go('achievements') }}
+            onClose={() => { update((d) => { const l = d.seenAchievementUnlocks ?? (d.seenAchievementUnlocks = []); if (!l.includes(a.id)) l.push(a.id) }); setAchNotice(null) }}
+          />
+        )
+      })()}
       <Toast msg={toastMsg} />
     </>
   )

@@ -108,6 +108,8 @@ export function freshData(displayName: string): UserData {
     outgoing: [],
     questsDone: { date: today(), ids: [] },
     claimedAchievements: [],
+    seenCosmetics: [],
+    seenAchievementUnlocks: [],
     settings: { ...DEFAULT_SETTINGS },
     lastActive: new Date().toISOString(),
   }
@@ -163,6 +165,8 @@ export function hydrateData(raw: SavedData | null, fallbackName = ''): UserData 
       coverTheme: raw.profile?.coverTheme ?? 'meadow',
     },
     claimedAchievements: raw.claimedAchievements ?? [],
+    seenCosmetics: (raw as any).seenCosmetics ?? [],
+    seenAchievementUnlocks: (raw as any).seenAchievementUnlocks ?? [],
     settings: hydrateSettings(raw.settings),
   }
 }

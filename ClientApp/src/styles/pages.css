@@ -436,6 +436,42 @@
   position: relative;
   width: 96px;
 }
+.wardrobe-option.is-locked .wardrobe-thumb img { filter: grayscale(1) brightness(0.72); opacity: 0.55; }
+.wardrobe-option.is-locked { border-style: dashed; border-color: #b9a57f; background: #efe4c8; }
+.wardrobe-lock {
+  align-items: center;
+  background: rgba(44, 41, 62, 0.88);
+  border: 2px solid #ffdf94;
+  border-radius: 999px;
+  color: #ffd470;
+  display: inline-flex;
+  height: 2.2rem;
+  justify-content: center;
+  position: absolute;
+  right: 0.35rem;
+  top: 0.35rem;
+  width: 2.2rem;
+  box-shadow: 0 4px 10px rgba(44,41,62,0.25);
+}
+.wardrobe-unlock-hint { color: #6d5c45; font-size: 0.68rem; line-height: 1.2; text-align: center; min-height: 1.6em; }
+.cosmetic-reward-stage {
+  align-items: center;
+  background: linear-gradient(to bottom, #fff8e3, #f2e2b8);
+  border: 2px solid #d8bf8a;
+  border-radius: 1rem;
+  display: flex;
+  height: 300px;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+  width: 240px;
+}
+.cosmetic-reward-stage > .sprite.reward-sprite {
+  filter: drop-shadow(0 8px 12px rgba(44, 41, 62, 0.2));
+  height: 260px;
+  position: relative;
+  width: auto;
+}
 
 /* ---------- About ---------- */
 .about-hero { --bs-card-bg: #fff3d1; }
@@ -817,3 +853,44 @@
   max-width: 53.75rem;
 }
 .level-page-heading { flex: 1 1 18rem; }
+
+
+/* Achievement claim indicators */
+@keyframes gradey-claim-ping {
+  0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.55); }
+  70% { box-shadow: 0 0 0 10px rgba(231, 76, 60, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+}
+.achievement-ready-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #e74c3c;
+  border: 2px solid #fff4d4;
+  animation: gradey-claim-ping 1.8s ease-out infinite;
+}
+.achievement-claimable {
+  box-shadow: 0 0 0 2px rgba(231, 76, 60, 0.18), 0 10px 24px -16px rgba(44, 41, 62, 0.25);
+}
+.achievement-claimable:hover {
+  border-color: #e74c3c;
+  box-shadow: 0 0 0 2px rgba(231, 76, 60, 0.28), 0 18px 34px -18px rgba(44, 41, 62, 0.24);
+}
+.achievement-claimable:hover .achievement-ready-dot {
+  animation-duration: 0.9s;
+}
+.achievement-claim-btn { position: relative; }
+.achievement-claim-btn::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #e74c3c;
+  animation: gradey-claim-ping 1.8s ease-out infinite;
+}

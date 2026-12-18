@@ -318,3 +318,26 @@
     transition-duration: 0.001ms !important;
   }
 }
+
+@keyframes gradey-nav-ping {
+  0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.55); }
+  70% { box-shadow: 0 0 0 9px rgba(231, 76, 60, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+}
+.nav-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #e74c3c;
+  border: 2px solid #2c293e;
+  animation: gradey-nav-ping 2s ease-out infinite;
+}
+.menu-badge {
+  background: #e74c3c !important;
+  color: #fff !important;
+  min-width: 1.25rem;
+  animation: gradey-nav-ping 2s ease-out infinite;
+}
