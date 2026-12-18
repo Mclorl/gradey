@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import CloudCurtain, { CLOUD_MS } from './components/CloudCurtain'
+import LoadingScreen from './components/LoadingScreen'
+import LogoutModal from './components/LogoutModal'
+import Nav from './components/Nav'
+import { Toast } from './components/ui'
+import { AppProvider, LOADING_MS, useApp } from './lib/AppContext'
+import { PomodoroProvider, usePomodoro } from './lib/PomodoroContext'
+import type { MvcBootstrap, Page } from './lib/types'
+import TimerModal from './modals/TimerModal'
+import About from './pages/About'
+import Achievements from './pages/Achievements'
+import Auth from './pages/Auth'
+import ClassSelect from './pages/ClassSelect'
+import Customize from './pages/Customize'
+import Friends from './pages/Friends'
+import Grades from './pages/Grades'
+import Help from './pages/Help'
+import Home from './pages/Home'
+import Journey from './pages/Journey'
+import Landing from './pages/Landing'
+import ManageSubjects from './pages/ManageSubjects'
+import Profile from './pages/Profile'
+import Settings from './pages/Settings'
+
+const HOLD_MS = 240
+
+export default function App({ bootstrap }: { bootstrap: MvcBootstrap }) {
+  // Dedicated /Loading route support (Var1 / Var2)
+  if (bootstrap.initialPage === 'loading') {
+    return <StandaloneLoading bootstrap={bootstrap} />
+  }
+
+  return (
+    <AppProvider bootstrap={bootstrap}>
+      <PomodoroProvider>
+        <Shell />
+      </PomodoroProvider>
+    </AppProvider>
+  )
+}
+
+function StandaloneLoading({ bootstrap }: { bootstrap: MvcBootstrap }) {
+  const duration = bootstrap.durationMs ?? 2000
+  const target = bootstrap.redirectTo || '/Home'
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      window.location.href = target
+    }, duration)
+    return () => clearTimeout(t)
+  }, [duration, target])
+  return <LoadingScreen duration={duration} leaving={false} forcedVariant={bootstrap.forcedVariant} />
+}
+
+function Shell() {
+  const { account, data, page, go, signOut, toastMsg, loading, sessionExpired, reauthenticate } = useApp()
+  const pomo = usePomodoro()
+  const [curtain, setCurtain] = useState(false)
+  const [logout, setLogout] = useState(false)
+  const busy = useRef(false)
+  const clouds = data?.settings.cloudTransitions ?? true
+
+  const withClouds = useCallback(
+    (mid: () => void, after?: () => void) => {
+      if (busy.current) return
+      if (!clouds) {
+        mid()
+        after?.()
+        return
+      }
+      busy.current = true
+      setCurtain(true)
+      setTimeout(() => {
+        mid()
+        setTimeout(() => {
+          setCurtain(false)
+          setTimeout(() => {
+            busy.current = false
+            after?.()
+          }, CLOUD_MS)
+        }, HOLD_MS)
+      }, CLOUD_MS)
+    },
+    [clouds],
+  )
+
+  const navigate = useCallback(
+    (p: Page) => {
+      if (p === page) return
+      if (p === 'journey' || page === 'journey') withClouds(() => go(p))
+      else go(p)
+    },
+    [page, withClouds, go],
+  )
+
+  useEffect(() => {
+    if (!data?.settings.keyboardShortcuts) return
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (e.metaKey || e.ctrlKey || e.altKey || t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      const k = e.key.toLowerCase()
+      if (k === 'g') navigate('grades')
+      if (k === 'p') pomo.openStandalone()
+      if (k === 'n') {
+        sessionStorage.setItem('gradey:openAddTask', '1')
+        if (page === 'home') window.dispatchEvent(new Event('gradey:add-task'))
+        else navigate('home')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [data?.settings.keyboardShortcuts, navigate, page, pomo])
+
+  let body: React.ReactNode
+  if (page === 'landing') {
+    body = <Landing />
+  } else if (!account || !data) {
+    body = page === 'auth' ? <Auth /> : <Landing />
+  } else if (!data.profile.classId || page === 'class') {
+    body = <ClassSelect />
+  } else {
+    const pages: Record<Exclude<Page, 'landing' | 'auth' | 'class' | 'journey'>, React.ReactNode> = {
+      home: <Home onNavigate={navigate} />,
+      profile: <Profile onNavigate={navigate} />,
+      achievements: <Achievements />,
+      grades: <Grades />,
+      settings: <Settings />,
+      manage: <ManageSubjects />,
+      customize: <Customize />,
+      friends: <Friends />,
+      help: <Help />,
+      about: <About />,
+    }
+
+    body = (
+      <div
+        className={
+          page === 'journey'
+            ? 'flex h-dvh w-full flex-col overflow-hidden bg-[#fffbf2]'
+            : 'min-h-dvh w-full bg-gradient-to-b from-[#fffbf2] via-[#fff2d6] to-[#f7e2bc]'
+        }
+      >
+        <Nav onNavigate={navigate} onLogout={() => setLogout(true)} />
+        {page === 'journey' ? <Journey withClouds={withClouds} /> : (pages[page as keyof typeof pages] ?? pages.home)}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {body}
+      {logout && (
+        <LogoutModal
+          onCancel={() => setLogout(false)}
+          onConfirm={() => {
+            setLogout(false)
+            signOut()
+          }}
+        />
+      )}
+      {account && data && sessionExpired && (
+        <div
+          role="alert"
+          className="fixed bottom-6 left-4 right-4 z-[130] flex flex-col gap-3 rounded-2xl border border-[#e5aba0] bg-[#fbe9e5] px-5 py-4 text-[#8a261a] shadow-[0_18px_40px_rgba(30,27,43,0.28)] sm:right-auto sm:max-w-[420px]"
+        >
+          <p className="text-[13.5px] font-semibold leading-snug">
+            Your login expired. Your latest changes are saved on this device only — sign in again to sync them.
+          </p>
+          <button
+            type="button"
+            onClick={reauthenticate}
+            className="h-10 w-fit cursor-pointer rounded-xl bg-[#2c293e] px-5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[#383450]"
+          >
+            Sign in again
+          </button>
+        </div>
+      )}
+      {account && data && <TimerModal />}
+      <CloudCurtain closed={curtain} />
+      {loading && <LoadingScreen duration={LOADING_MS} leaving={loading === 'leaving'} />}
+      <Toast msg={toastMsg} />
+    </>
+  )
+}
