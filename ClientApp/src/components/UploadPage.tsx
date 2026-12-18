@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { Level } from '../data/levels'
 import { formatSize } from '../lib/files'
+import { tr } from '../lib/i18n'
 import type { FileMeta } from '../lib/types'
 import PageShell from './PageShell'
 import { Btn } from './ui'
@@ -85,10 +86,12 @@ export default function UploadPage({
             i
           </span>
           <div>
-            <p className="fw-bold text-body">Heads up — submissions are not automatically checked</p>
+            <p className="fw-bold text-body">{tr('Heads up — submissions are not automatically checked')}</p>
             <p className="mt-1">
-              Gradey does not verify or grade the accuracy of your uploaded files, written answers, or sources. Please
-              make sure everything you attach is genuine and directly related to this lesson ({topic}).
+              {tr(
+                'Gradey does not verify or grade the accuracy of your uploaded files, written answers, or sources. Please make sure everything you attach is genuine and directly related to this lesson ({topic}).',
+                { topic },
+              )}
             </p>
           </div>
         </div>
@@ -97,17 +100,17 @@ export default function UploadPage({
         {referenceMaterials.length > 0 && (
           <div className="rounded-2 border bg-body-secondary px-3 py-2 text-break text-body-secondary">
             <span className="fw-bold text-body">
-              Reference study material{referenceMaterials.length > 1 ? 's' : ''} for this track:{' '}
+              {tr('Reference study materials for this track:')}{' '}
             </span>
-            <span>{referenceMaterials.map((m) => m.name).join(', ')}</span>
+            <span>{referenceMaterials.map((m) => m.label || m.name).join(', ')}</span>
           </div>
         )}
 
         {/* 1. Upload Work Files */}
         <div>
           <div className="d-flex flex-wrap align-items-baseline justify-content-between column-gap-3">
-            <label className="form-label">1. Upload your completed work</label>
-            <span className="small text-body-tertiary">PDF, DOCX, PPTX, TXT, code files, or screenshots</span>
+            <label className="form-label">{tr('1. Upload your completed work')}</label>
+            <span className="small text-body-tertiary">{tr('PDF, DOCX, PPTX, TXT, code files, or screenshots')}</span>
           </div>
           <div
             role="button"
@@ -133,9 +136,9 @@ export default function UploadPage({
               <rect x={4} y={4} width={6} height={1} fill="#286947" />
               <rect x={5} y={3} width={4} height={1} fill="#286947" />
             </svg>
-            <p className="font-zilla fs-5 mt-2">{over ? 'Drop files to attach' : 'Drag & drop your work files here'}</p>
+            <p className="font-zilla fs-5 mt-2">{over ? tr('Drop files to attach') : tr('Drag & drop your work files here')}</p>
             <p className="text-body-secondary">
-              or <span className="fw-semibold text-success text-decoration-underline">browse your computer</span>
+              {tr('or')} <span className="fw-semibold text-success text-decoration-underline">{tr('browse your computer')}</span>
             </p>
             <input
               ref={input}
@@ -162,7 +165,7 @@ export default function UploadPage({
                     </div>
                     <button
                       type="button"
-                      aria-label={`Remove ${f.name}`}
+                      aria-label={tr('Remove {item}', { item: f.name })}
                       onClick={() => setFiles((p) => p.filter((_, j) => j !== i))}
                       className="btn-close"
                     />
@@ -177,16 +180,16 @@ export default function UploadPage({
         <div>
           <div className="d-flex flex-wrap align-items-baseline justify-content-between column-gap-3">
             <label htmlFor="written-work" className="form-label">
-              2. Written answer, code, or lesson notes
+              {tr('2. Written answer, code, or lesson notes')}
             </label>
-            <span className="small text-body-tertiary">Optional if you attached files above</span>
+            <span className="small text-body-tertiary">{tr('Optional if you attached files above')}</span>
           </div>
           <textarea
             id="written-work"
             rows={5}
             value={writtenWork}
             onChange={(e) => setWrittenWork(e.target.value)}
-            placeholder={`Write your solution, key takeaways, or code for “${level.topic.replace(/:$/, '')}”…`}
+            placeholder={tr('Write your solution, key takeaways, or code for “{topic}”…', { topic: level.topic.replace(/:$/, '') })}
             className="form-control"
           />
         </div>
@@ -195,9 +198,9 @@ export default function UploadPage({
         <div>
           <div className="d-flex flex-wrap align-items-baseline justify-content-between column-gap-3">
             <label htmlFor="source-input" className="form-label">
-              3. Sources &amp; references used
+              {tr('3. Sources & references used')}
             </label>
-            <span className="small text-body-tertiary">Optional — keep links or textbook chapters for future review</span>
+            <span className="small text-body-tertiary">{tr('Optional — keep links or textbook chapters for future review')}</span>
           </div>
           <div className="d-flex flex-column flex-sm-row gap-2">
             <input
@@ -205,11 +208,11 @@ export default function UploadPage({
               value={sourceDraft}
               onChange={(e) => setSourceDraft(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addSource())}
-              placeholder="e.g. https://learn.microsoft.com/en-us/dotnet/csharp/ or Textbook Ch. 3"
+              placeholder={tr('e.g. https://learn.microsoft.com/en-us/dotnet/csharp/ or Textbook Ch. 3')}
               className="form-control"
             />
             <Btn v="chip" onClick={addSource} disabled={!sourceDraft.trim()}>
-              + Add source
+              {tr('+ Add source')}
             </Btn>
           </div>
           {sources.length > 0 && (
@@ -220,7 +223,7 @@ export default function UploadPage({
                   className="d-flex align-items-center justify-content-between gap-2 rounded-2 border bg-body-tertiary px-3 py-2 anim-card-pop"
                 >
                   <span className="fw-medium text-truncate">{src}</span>
-                  <button type="button" aria-label="Remove source" onClick={() => removeSource(i)} className="btn-close" />
+                  <button type="button" aria-label={tr('Remove source')} onClick={() => removeSource(i)} className="btn-close" />
                 </li>
               ))}
             </ul>
@@ -230,15 +233,15 @@ export default function UploadPage({
         {/* Action Bar */}
         <div className="d-flex flex-column-reverse flex-sm-row justify-content-between gap-2 border-top pt-3">
           <Btn v="ghost" onClick={onBack}>
-            Cancel
+            {tr('Cancel')}
           </Btn>
           <Btn
             v="emerald"
             disabled={!hasContent}
             onClick={handleSubmit}
-            title={hasContent ? 'Submit work and claim EXP' : 'Attach a file, write an answer, or add a source first'}
+            title={hasContent ? tr('Submit work and claim EXP') : tr('Attach a file, write an answer, or add a source first')}
           >
-            Submit &amp; Claim +{level.exp} EXP
+            {tr('Submit & Claim +{exp} EXP', { exp: level.exp })}
           </Btn>
         </div>
       </div>

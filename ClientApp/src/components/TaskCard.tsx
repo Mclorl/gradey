@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import type { Level, LevelStatus } from '../data/levels'
 
 const CARD_W = 448
@@ -51,14 +52,14 @@ export default function TaskCard({ level, status, onStart, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Task complete. EXP claimed. Close"
+            aria-label={tr('Task complete. EXP claimed. Close')}
             className="btn btn-parchment border-success bg-success-subtle"
           >
-            COMPLETED ✓
+            {tr('COMPLETED ✓')}
           </button>
         ) : (
           <button type="button" disabled={status === 'locked'} onClick={onStart} className="btn btn-parchment">
-            {status === 'locked' ? 'LOCKED' : 'START LEVEL'}
+            {status === 'locked' ? tr('LOCKED') : tr('START LEVEL')}
           </button>
         )}
       </div>

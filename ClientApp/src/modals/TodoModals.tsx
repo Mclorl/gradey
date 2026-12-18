@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Btn, Calendar, Check, Dialog, Input, Label } from '../components/ui'
-import { today } from '../lib/db'
-import { formatDate, subjectLabel } from '../lib/game'
+import { formatDate, today } from '../lib/dates'
+import { INTENSITIES, subjectLabel } from '../lib/game'
+import { tr, type Text } from '../lib/i18n'
 import type { Intensity, Subject, Todo } from '../lib/types'
 
-const SAMPLES = [
+const SAMPLES: Text[] = [
   'GUI review checklist',
   'Finish lab report draft',
   'Practice 10 quiz questions',
@@ -13,12 +14,12 @@ const SAMPLES = [
 ]
 
 export function CalendarModal({
-  eyebrow = 'MY TO-DO LIST',
-  title = 'Choose deadline',
+  eyebrow = tr('MY TO-DO LIST'),
+  title = tr('Choose deadline'),
   value,
   onPick,
   onClose,
-  footerLabel = 'Selected deadline',
+  footerLabel = tr('Selected deadline'),
 }: {
   eyebrow?: string
   title?: string
@@ -36,7 +37,7 @@ export function CalendarModal({
       width={420}
       footer={
         <Btn className="ms-auto" onClick={onClose}>
-          Done
+          {tr('Done')}
         </Btn>
       }
     >
@@ -80,48 +81,49 @@ export function AddTaskModal({
   return (
     <>
       <Dialog
-        eyebrow="MY TO-DO LIST"
-        title="Add a task"
+        eyebrow={tr('MY TO-DO LIST')}
+        title={tr('Add a task')}
         onClose={onClose}
         width={580}
-        description="Name your task, tag a subject, and pick a deadline and effort level."
+        description={tr('Name your task, tag a subject, and pick a deadline and effort level.')}
         footer={
           <>
             <Btn v="ghost" onClick={onClose}>
-              Cancel
+              {tr('Cancel')}
             </Btn>
             <Btn disabled={!title.trim()} onClick={commit}>
-              Add task
+              {tr('Add task')}
             </Btn>
           </>
         }
       >
         <div>
-          <Label>Task name</Label>
+          <Label>{tr('Task name')}</Label>
           <Input
             autoFocus
-            placeholder="What do you need to work on?"
+            placeholder={tr('What do you need to work on?')}
             value={title}
+            maxLength={200}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && commit()}
           />
           <div className="d-flex align-items-center justify-content-between mt-1 small">
-            <span className="text-body-tertiary">Need an idea?</span>
+            <span className="text-body-tertiary">{tr('Need an idea?')}</span>
             <button
               type="button"
               onClick={() => {
-                setTitle(SAMPLES[sample % SAMPLES.length])
+                setTitle(tr(SAMPLES[sample % SAMPLES.length]))
                 setSample((s) => s + 1)
               }}
               className="btn btn-link btn-sm p-0"
             >
-              Try sample task
+              {tr('Try sample task')}
             </button>
           </div>
         </div>
 
         <div>
-          <Label aside={subjectLabel(subjects, subjectId)}>Subject tag</Label>
+          <Label aside={subjectLabel(subjects, subjectId)}>{tr('Subject tag')}</Label>
           <div className="d-flex flex-wrap gap-2">
             {subjects.map((s) => (
               <Btn key={s.id} v={subjectId === s.id ? 'chipOn' : 'chip'} size="sm" className="mw-100 text-truncate" onClick={() => setSubjectId(s.id)}>
@@ -129,24 +131,24 @@ export function AddTaskModal({
               </Btn>
             ))}
             <Btn v={subjectId === null ? 'chipOn' : 'chip'} size="sm" onClick={() => setSubjectId(null)}>
-              Personal
+              {tr('Personal')}
             </Btn>
           </div>
         </div>
 
         <div>
-          <Label aside={formatDate(deadline)}>Deadline</Label>
+          <Label aside={formatDate(deadline)}>{tr('Deadline')}</Label>
           <Btn v="chip" size="sm" onClick={() => setCal(true)}>
-            Choose date
+            {tr('Choose date')}
           </Btn>
         </div>
 
         <div>
-          <Label aside={intensity[0].toUpperCase() + intensity.slice(1)}>Intensity</Label>
+          <Label aside={tr(INTENSITIES[intensity])}>{tr('Intensity')}</Label>
           <div className="d-flex flex-wrap gap-2">
-            {(['light', 'medium', 'heavy'] as Intensity[]).map((i) => (
+            {(Object.keys(INTENSITIES) as Intensity[]).map((i) => (
               <Btn key={i} v={intensity === i ? 'chipOn' : 'chip'} size="sm" onClick={() => setIntensity(i)}>
-                {i[0].toUpperCase() + i.slice(1)}
+                {tr(INTENSITIES[i])}
               </Btn>
             ))}
           </div>
@@ -179,13 +181,13 @@ export function FilterModal({ subjects, onPick, onClose }: { subjects: Subject[]
     onClose()
   }
   return (
-    <Dialog eyebrow="MY TO-DO LIST" title="Filter by subject" onClose={onClose} width={470} description="Show open tasks for a specific course or personal list.">
+    <Dialog eyebrow={tr('MY TO-DO LIST')} title={tr('Filter by subject')} onClose={onClose} width={470} description={tr('Show open tasks for a specific course or personal list.')}>
       <div className="modal-scroll list-group">
-        <FilterRow title="All subjects" sub="Show every open task" onClick={() => pick('all')} />
+        <FilterRow title={tr('All subjects')} sub={tr('Show every open task')} onClick={() => pick('all')} />
         {subjects.map((s) => (
-          <FilterRow key={s.id} title={s.name} sub={s.code || 'No course code'} onClick={() => pick(s.id)} />
+          <FilterRow key={s.id} title={s.name} sub={s.code || tr('No course code')} onClick={() => pick(s.id)} />
         ))}
-        <FilterRow title="Personal" sub="Tasks without a course" onClick={() => pick('personal')} />
+        <FilterRow title={tr('Personal')} sub={tr('Tasks without a course')} onClick={() => pick('personal')} />
       </div>
     </Dialog>
   )
@@ -205,22 +207,22 @@ export function HistoryModal({
   const done = todos.filter((t) => t.done).sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''))
   return (
     <Dialog
-      eyebrow="MY TO-DO LIST"
-      title="Completion history"
+      eyebrow={tr('MY TO-DO LIST')}
+      title={tr('Completion history')}
       onClose={onClose}
       width={600}
-      description="Finished tasks move here. Uncheck any task to return it to your open list."
+      description={tr('Finished tasks move here. Uncheck any task to return it to your open list.')}
       footer={
         <Btn className="ms-auto" onClick={onClose}>
-          Back to list
+          {tr('Back to list')}
         </Btn>
       }
     >
       <div className="modal-scroll vstack gap-2">
-        {done.length === 0 && <p className="text-body-secondary">No completed tasks yet.</p>}
+        {done.length === 0 && <p className="text-body-secondary">{tr('No completed tasks yet.')}</p>}
         {done.map((t) => (
           <div key={t.id} className="d-flex align-items-center gap-3 rounded-2 border bg-body-tertiary px-3 py-2">
-            <Check on onChange={() => onUndo(t.id)} label={`Mark ${t.title} as not done`} />
+            <Check on onChange={() => onUndo(t.id)} label={tr('Reopen {task}', { task: t.title })} />
             <div className="flex-grow-1 overflow-hidden">
               <p className="fw-semibold text-truncate">{t.title}</p>
               <p className="small fw-semibold text-success">{subjectLabel(subjects, t.subjectId)}</p>

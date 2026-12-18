@@ -58,10 +58,16 @@ const readDataUrl = (f: File) =>
     r.readAsDataURL(f)
   })
 
-export async function toFileMeta(f: File): Promise<FileMeta> {
+/** Names a student gave their files, by `fileKey`. */
+export type FileLabels = Record<string, string>
+
+export const fileKey = (f: File) => `${f.name}:${f.size}`
+
+async function toFileMeta(f: File, label?: string): Promise<FileMeta> {
   const base: FileMeta = {
     id: uid(),
     name: f.name,
+    ...(label?.trim() && { label: label.trim() }),
     size: f.size,
     type: f.type || 'application/octet-stream',
     addedAt: new Date().toISOString(),
@@ -77,7 +83,7 @@ export async function toFileMeta(f: File): Promise<FileMeta> {
   }
 }
 
-export const toFileMetas = (fs: File[]) => Promise.all(fs.map(toFileMeta))
+export const toFileMetas = (files: File[], labels: FileLabels = {}) => Promise.all(files.map((f) => toFileMeta(f, labels[fileKey(f)])))
 
 export async function openFile(f: FileMeta) {
   let blob: Blob | undefined

@@ -1,10 +1,11 @@
-import { DEFAULT_SETTINGS, uid } from './db'
+import { defaultSettings, uid } from './db'
 import { weightsTotal } from './game'
+import type { Text } from './i18n'
 import type { Category, FormulaKind, FormulaPart, Grading, ScoreEntry, Settings, Subject, UserData } from './types'
 
 /* ---------- Grading formulas ---------- */
 
-export const FORMULAS: Record<FormulaKind, string> = {
+export const FORMULAS: Record<FormulaKind, Text> = {
   minor: 'Minor 70/30',
   major: 'Major 60/40',
   custom: 'Custom',
@@ -46,7 +47,7 @@ export function withFormula(g: Grading, formula: FormulaKind): Grading {
   let parts = g.parts
   if (parts.map((p) => p.name).join() !== PRESET_PARTS.join()) {
     const all = parts.flatMap((p) => p.categories.map((c) => ({ ...c, weight: (c.weight * p.weight) / 100 })))
-    const spare = freshGrading(DEFAULT_SETTINGS.defaultGrading)
+    const spare = freshGrading(defaultSettings().defaultGrading)
     parts = spare.parts.map((p, i) => {
       const mine = all.filter((c) => isExam(c) === (i === 1))
       return mine.length ? { ...p, categories: balanceWeights(mine) } : p

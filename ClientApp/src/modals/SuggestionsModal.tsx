@@ -1,5 +1,6 @@
 import { Btn, Dialog } from '../components/ui'
 import type { Suggestion } from '../lib/game'
+import { tr } from '../lib/i18n'
 
 export default function SuggestionsModal({
   items,
@@ -12,22 +13,22 @@ export default function SuggestionsModal({
 }) {
   return (
     <Dialog
-      eyebrow="SMART SUGGESTIONS"
-      title="Detailed recommendations"
+      eyebrow={tr('SMART SUGGESTIONS')}
+      title={tr('Detailed recommendations')}
       onClose={onClose}
       width={680}
-      description="Prioritized focus areas based on your current grades, target goals, and upcoming deadlines."
+      description={tr('Prioritized focus areas based on your current grades, target goals, and upcoming deadlines.')}
       footer={
         <>
-          <p className="eyebrow">Next study session</p>
-          <Btn onClick={onClose}>Done</Btn>
+          <p className="eyebrow">{tr('Next study session')}</p>
+          <Btn onClick={onClose}>{tr('Done')}</Btn>
         </>
       }
     >
       <div className="modal-scroll vstack gap-3">
         {items.length === 0 && (
           <p className="text-body-secondary">
-            You’re on track! Record scores or add upcoming tasks to generate tailored recommendations.
+            {tr('You’re on track! Record scores or add upcoming tasks to generate tailored recommendations.')}
           </p>
         )}
         {items.map((s) => (
@@ -41,7 +42,7 @@ export default function SuggestionsModal({
             <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
               <p className="small fw-semibold text-primary-emphasis">{s.next}</p>
               <Btn size="sm" onClick={() => onStart(s)}>
-                Start {s.minutes}m focus
+                {tr('Start {n}m focus', { n: s.minutes })}
               </Btn>
             </div>
           </div>

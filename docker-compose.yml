@@ -1,16 +1,17 @@
 services:
-  mysql:
-    image: mysql:8.4
-    container_name: gradey-mysql
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    container_name: gradey-sqlserver
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: gradey_password
-      MYSQL_DATABASE: gradey_db
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: Gradey_Dev_2026!
+      MSSQL_MEMORY_LIMIT_MB: "2048"
     ports:
-      - "3306:3306"
+      - "127.0.0.1:14333:1433"
     volumes:
-      - gradey_mysql_data:/var/lib/mysql
-      - ./Database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - gradey_sqlserver_data:/var/opt/mssql
 
 volumes:
-  gradey_mysql_data:
+  gradey_sqlserver_data:

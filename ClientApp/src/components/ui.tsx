@@ -1,5 +1,7 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode } from 'react'
+import { tr, type Text } from '../lib/i18n'
 import { createPortal } from 'react-dom'
+import { monthName, today } from '../lib/dates'
 
 let openModalCount = 0
 
@@ -45,7 +47,7 @@ export function Dialog({
               {eyebrow && <p className="eyebrow">{eyebrow}</p>}
               <h2 className="modal-title">{title}</h2>
             </div>
-            <button type="button" className="btn-close" aria-label="Close dialog" onClick={onClose} />
+            <button type="button" className="btn-close" aria-label={tr('Close dialog')} onClick={onClose} />
           </div>
           {(description || children) && (
             <div className="modal-body vstack gap-3">
@@ -256,12 +258,14 @@ export function PageWrap({ children }: { children: ReactNode }) {
   return <div className="container-xxl vstack gap-4 px-3 px-sm-4 pt-4 pt-sm-5 pb-5 anim-page-in">{children}</div>
 }
 
-const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+export const WEEKDAYS: Text[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 
 export function Calendar({ value, onPick, marks = {} }: { value: string; onPick: (iso: string) => void; marks?: Record<string, string> }) {
-  const init = value ? new Date(`${value}T00:00:00`) : new Date()
-  const [ym, setYm] = useState({ y: init.getFullYear(), m: init.getMonth() })
+  const [ym, setYm] = useState(() => {
+    const [y, m] = (value || today()).split('-').map(Number)
+    return { y, m: m - 1 }
+  })
   const first = new Date(ym.y, ym.m, 1)
   const offset = (first.getDay() + 6) % 7
   const days = new Date(ym.y, ym.m + 1, 0).getDate()
@@ -271,18 +275,18 @@ export function Calendar({ value, onPick, marks = {} }: { value: string; onPick:
   return (
     <div className="vstack gap-3">
       <div className="d-flex align-items-center justify-content-between">
-        <button type="button" aria-label="Previous month" onClick={() => move(-1)} className="btn btn-light btn-icon fs-5">
+        <button type="button" aria-label={tr('Previous month')} onClick={() => move(-1)} className="btn btn-light btn-icon fs-5">
           ‹
         </button>
-        <p className="fw-bold">{first.toLocaleString('en-US', { month: 'long', year: 'numeric' })}</p>
-        <button type="button" aria-label="Next month" onClick={() => move(1)} className="btn btn-light btn-icon fs-5">
+        <p className="fw-bold">{monthName(ym.m + 1, 'long')} {ym.y}</p>
+        <button type="button" aria-label={tr('Next month')} onClick={() => move(1)} className="btn btn-light btn-icon fs-5">
           ›
         </button>
       </div>
       <div className="calendar-grid">
-        {WD.map((w) => (
+        {WEEKDAYS.map((w) => (
           <div key={w} className="small text-center text-body-tertiary">
-            {w}
+            {tr(w)}
           </div>
         ))}
         {cells.map((d, i) => {
@@ -331,18 +335,19 @@ export function Toast({ msg }: { msg: { id: number; msg: string } | null }) {
   )
 }
 
-export function NoticeToast({ title, body, onClick, onClose }: { title: string; body: string; onClick?: () => void; onClose: () => void }) {
+/** A notice in the corner that stays until the student opens or closes it. */
+export function NoticeToast({ title, body, onClick, onClose }: { title: string; body: string; onClick: () => void; onClose: () => void }) {
   return createPortal(
-    <div className="toast-container position-fixed bottom-0 end-0 p-3" style={{ zIndex: 1100 }}>
-      <div className="toast show anim-toast-in border-0" role="status" aria-live="polite" style={{ minWidth: 300, maxWidth: 360, cursor: onClick ? 'pointer' : 'default', background: '#fff4d4', color: '#2c293e', boxShadow: '0 10px 28px rgba(44,41,62,.22)' }} onClick={onClick}>
+    <div className="toast-container position-fixed bottom-0 end-0 p-3">
+      <div className="toast show notice-toast anim-toast-in" role="status">
         <div className="toast-body p-3">
           <div className="d-flex align-items-start gap-2">
-            <span className="mt-1 d-inline-block rounded-circle flex-shrink-0" style={{ width: 10, height: 10, background: '#e74c3c', boxShadow: '0 0 0 3px rgba(231,76,60,.18)' }} />
-            <div className="flex-grow-1">
-              <p className="fw-bold mb-1">{title}</p>
-              <p className="small mb-0" style={{ color: '#6d5c45' }}>{body}</p>
-            </div>
-            <button type="button" className="btn-close ms-1" aria-label="Dismiss" onClick={(e) => { e.stopPropagation(); onClose() }} />
+            <span aria-hidden className="notice-dot" />
+            <button type="button" className="btn border-0 p-0 flex-grow-1 text-start" onClick={onClick}>
+              <span className="d-block fw-bold">{title}</span>
+              <span className="d-block small text-body-secondary">{body}</span>
+            </button>
+            <button type="button" className="btn-close ms-1" aria-label={tr('Dismiss')} onClick={onClose} />
           </div>
         </div>
       </div>

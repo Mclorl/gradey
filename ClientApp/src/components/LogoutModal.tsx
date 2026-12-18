@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { tr } from '../lib/i18n'
 import { createPortal } from 'react-dom'
 
 export default function LogoutModal({ onCancel, onConfirm }: { onCancel: () => void; onConfirm: () => void }) {
@@ -26,20 +27,20 @@ export default function LogoutModal({ onCancel, onConfirm }: { onCancel: () => v
               </svg>
             </span>
             <h2 id="logout-title" className="mt-3">
-              Log out of Gradey?
+              {tr('Log out of Gradey?')}
             </h2>
             <p className="mt-2 text-body-secondary">
-              Your grades, tracks, and progress are safely saved. Any active Pomodoro timer will pause.
+              {tr('Your grades, tracks, and progress are safely saved. Any active Pomodoro timer will pause.')}
             </p>
             <div className="row g-2 mt-3">
               <div className="col">
                 <button type="button" onClick={onCancel} className="btn btn-light btn-lg w-100">
-                  Cancel
+                  {tr('Cancel')}
                 </button>
               </div>
               <div className="col">
                 <button type="button" onClick={onConfirm} autoFocus className="btn btn-dark btn-lg w-100">
-                  Log Out
+                  {tr('Log Out')}
                 </button>
               </div>
             </div>

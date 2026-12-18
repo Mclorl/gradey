@@ -1,15 +1,29 @@
 import type { ReactNode } from 'react'
 import { DEFAULT_ATTENDANCE, isAttendance, weightsTotal } from '../lib/game'
+import { tr, type Text } from '../lib/i18n'
 import { balanceWeights, FORMULAS, MAX_PARTS, newCategory, newPart, withFormula } from '../lib/subjects'
 import type { AttendanceStatus, Category, FormulaKind, Grading } from '../lib/types'
 import { Btn, Input, Label, NumberInput } from './ui'
 
 const percent = (v: number | null) => Math.max(0, Math.min(100, v ?? 0))
 
+const PART_TEXT: Record<'name' | 'weight' | 'remove' | 'add', Text> = {
+  name: 'Part name',
+  weight: 'Part weight',
+  remove: 'Remove part',
+  add: 'Add part',
+}
+const REQUIREMENT_TEXT: typeof PART_TEXT = {
+  name: 'Requirement name',
+  weight: 'Requirement weight',
+  remove: 'Remove requirement',
+  add: 'Add requirement',
+}
+
 /** A list of names and percentages that must total 100%. */
 function WeightsEditor<T extends { id: string; name: string; weight: number }>({
   label,
-  noun,
+  text,
   rows,
   onChange,
   create,
@@ -17,7 +31,7 @@ function WeightsEditor<T extends { id: string; name: string; weight: number }>({
   details,
 }: {
   label: string
-  noun: string
+  text: typeof PART_TEXT
   rows: T[]
   onChange: (rows: T[]) => void
   create: (weight: number) => T
@@ -30,20 +44,21 @@ function WeightsEditor<T extends { id: string; name: string; weight: number }>({
 
   return (
     <div>
-      <Label aside={total !== 100 && <span className="text-danger">Adds up to {total}%, must be 100%</span>}>{label}</Label>
+      <Label aside={total !== 100 && <span className="text-danger">{tr('Adds up to {total}%, must be 100%', { total })}</span>}>{label}</Label>
       <div className="vstack gap-2">
         {rows.map((r) => (
           <div key={r.id}>
             <div className="d-flex align-items-center gap-2">
               <Input
-                aria-label={`${noun} name`}
-                placeholder={`${noun} name`}
+                aria-label={tr(text.name)}
+                placeholder={tr(text.name)}
+                maxLength={60}
                 value={r.name}
                 onChange={(e) => change(r.id, { name: e.target.value } as Partial<T>)}
               />
               <div className="input-group flex-shrink-0" style={{ width: 112 }}>
                 <NumberInput
-                  aria-label={`${r.name || noun} weight`}
+                  aria-label={r.name ? `${r.name} %` : tr(text.weight)}
                   min={0}
                   max={100}
                   value={r.weight}
@@ -53,7 +68,7 @@ function WeightsEditor<T extends { id: string; name: string; weight: number }>({
               </div>
               <button
                 type="button"
-                aria-label={`Remove ${r.name || noun.toLowerCase()}`}
+                aria-label={r.name ? tr('Remove {item}', { item: r.name }) : tr(text.remove)}
                 disabled={rows.length <= 1}
                 onClick={() => onChange(rows.filter((x) => x.id !== r.id))}
                 className="btn-close"
@@ -66,12 +81,12 @@ function WeightsEditor<T extends { id: string; name: string; weight: number }>({
       <div className="d-flex flex-wrap gap-3 mt-2">
         {rows.length < max && (
           <button type="button" className="btn btn-link btn-sm p-0" onClick={() => onChange([...rows, create(left)])}>
-            Add {noun.toLowerCase()}
+            {tr(text.add)}
           </button>
         )}
         {total !== 100 && (
           <button type="button" className="btn btn-link btn-sm p-0" onClick={() => onChange(balanceWeights(rows))}>
-            Balance to 100%
+            {tr('Balance to 100%')}
           </button>
         )}
       </div>
@@ -79,16 +94,18 @@ function WeightsEditor<T extends { id: string; name: string; weight: number }>({
   )
 }
 
+const ATTENDANCE_TEXT: Record<AttendanceStatus, Text> = { present: 'Present', late: 'Late', absent: 'Absent' }
+
 function AttendanceValues({ category, onChange }: { category: Category; onChange: (patch: Partial<Category>) => void }) {
   const worth = category.attendanceWeights ?? DEFAULT_ATTENDANCE
   return (
     <div className="row row-cols-3 g-2 mt-0 mb-1">
       {(Object.keys(DEFAULT_ATTENDANCE) as AttendanceStatus[]).map((status) => (
         <label key={status} className="col">
-          <span className="small text-capitalize text-body-secondary">{status}</span>
+          <span className="small text-body-secondary">{tr(ATTENDANCE_TEXT[status])}</span>
           <span className="input-group input-group-sm">
             <NumberInput
-              aria-label={`${status} value`}
+              aria-label={tr(ATTENDANCE_TEXT[status])}
               min={0}
               max={100}
               value={worth[status]}
@@ -107,7 +124,7 @@ export default function FormulaEditor({ value, onChange }: { value: Grading; onC
   const { formula, parts } = value
   return (
     <div className="vstack gap-3">
-      <div role="group" aria-label="Grading formula" className="d-flex flex-wrap gap-2">
+      <div role="group" aria-label={tr('Grading formula')} className="d-flex flex-wrap gap-2">
         {(Object.keys(FORMULAS) as FormulaKind[]).map((k) => (
           <Btn
             key={k}
@@ -116,15 +133,15 @@ export default function FormulaEditor({ value, onChange }: { value: Grading; onC
             aria-pressed={formula === k}
             onClick={() => formula !== k && onChange(withFormula(value, k))}
           >
-            {FORMULAS[k]}
+            {tr(FORMULAS[k])}
           </Btn>
         ))}
       </div>
 
       {formula === 'custom' && (
         <WeightsEditor
-          label="Parts of the grade"
-          noun="Part"
+          label={tr('Parts of the grade')}
+          text={PART_TEXT}
           rows={parts}
           onChange={(next) => onChange({ formula, parts: next })}
           create={newPart}
@@ -135,8 +152,8 @@ export default function FormulaEditor({ value, onChange }: { value: Grading; onC
       {parts.map((p) => (
         <div key={p.id} className="rounded-2 border p-3">
           <WeightsEditor
-            label={`${p.name || 'New part'} (${p.weight}%)`}
-            noun="Requirement"
+            label={`${p.name || tr('New part')} (${p.weight}%)`}
+            text={REQUIREMENT_TEXT}
             rows={p.categories}
             onChange={(categories) => onChange({ formula, parts: parts.map((x) => (x.id === p.id ? { ...x, categories } : x)) })}
             create={newCategory}

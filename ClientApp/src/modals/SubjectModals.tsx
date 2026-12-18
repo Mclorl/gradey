@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import FormulaEditor from '../components/FormulaEditor'
 import { Btn, Dialog, Input, Label, NumberInput } from '../components/ui'
-import { today, uid } from '../lib/db'
-import { attendanceRate, categoryAvg, confirmDelete, DEFAULT_ATTENDANCE, formatDate } from '../lib/game'
+import { formatDate, today } from '../lib/dates'
+import { uid } from '../lib/db'
+import { attendanceRate, categoryAvg, confirmDelete, DEFAULT_ATTENDANCE } from '../lib/game'
 import { useUser } from '../lib/AppContext'
 import { subjectExists } from '../lib/semesters'
 import { freshGrading, gradingValid } from '../lib/subjects'
+import { tr, type Text } from '../lib/i18n'
 import type { AttendanceStatus, Category, Grading, ScoreEntry, Subject } from '../lib/types'
 import { CalendarModal } from './TodoModals'
 
@@ -46,13 +48,13 @@ export function SubjectModal({
 
   return (
     <Dialog
-      title={subject ? 'Edit subject' : 'Add subject'}
+      title={subject ? tr('Edit subject') : tr('Add subject')}
       onClose={onClose}
       width={580}
       footer={
         <>
           <Btn v="ghost" onClick={onClose}>
-            Cancel
+            {tr('Cancel')}
           </Btn>
           <Btn
             disabled={!valid}
@@ -61,7 +63,7 @@ export function SubjectModal({
               onClose()
             }}
           >
-            {subject ? 'Save changes' : 'Add subject'}
+            {subject ? tr('Save changes') : tr('Add subject')}
           </Btn>
         </>
       }
@@ -69,12 +71,13 @@ export function SubjectModal({
       <Warning text={warning} />
       <div>
         <label htmlFor="subject-name" className="form-label">
-          Subject name
+          {tr('Subject name')}
         </label>
         <Input
           id="subject-name"
           autoFocus
-          placeholder="e.g. Object Oriented Programming"
+          placeholder={tr('e.g. Object Oriented Programming')}
+          maxLength={120}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -82,24 +85,24 @@ export function SubjectModal({
       <div className="row g-3">
         <div className="col-8">
           <label htmlFor="subject-code" className="form-label">
-            Course code
+            {tr('Course code')}
           </label>
-          <Input id="subject-code" placeholder="e.g. COMP 005" value={code} onChange={(e) => setCode(e.target.value)} />
+          <Input id="subject-code" placeholder={tr('e.g. COMP 005')} maxLength={30} value={code} onChange={(e) => setCode(e.target.value)} />
         </div>
         <div className="col-4">
           <label htmlFor="subject-units" className="form-label">
-            Units
+            {tr('Units')}
           </label>
           <NumberInput id="subject-units" min={0} max={10} value={units} onChange={(v) => setUnits(Math.max(0, v ?? 0))} />
         </div>
       </div>
       {taken && (
         <p role="status" className="fw-semibold text-danger">
-          This semester already has a subject with this name and code.
+          {tr('This semester already has a subject with this name and code.')}
         </p>
       )}
       <div>
-        <Label>Grading formula</Label>
+        <Label>{tr('Grading formula')}</Label>
         <FormulaEditor value={grading} onChange={setGrading} />
       </div>
     </Dialog>
@@ -109,15 +112,17 @@ export function SubjectModal({
 export function DeleteSubjectModal({ subject, onConfirm, onClose }: { subject: Subject; onConfirm: () => void; onClose: () => void }) {
   return (
     <Dialog
-      eyebrow="DELETE SUBJECT"
-      title={`Delete ${subject.code || subject.name}?`}
+      eyebrow={tr('DELETE SUBJECT')}
+      title={tr('Delete {subject}?', { subject: subject.code || subject.name })}
       onClose={onClose}
       width={450}
-      description={`This removes ${subject.name}, its grades, attendance, and Gradey Journey. Tasks tagged with it become Personal.`}
+      description={tr('This removes {subject}, its grades, attendance, and Gradey Journey. Tasks tagged with it become Personal.', {
+        subject: subject.name,
+      })}
       footer={
         <>
           <Btn v="ghost" onClick={onClose}>
-            Cancel
+            {tr('Cancel')}
           </Btn>
           <Btn
             v="danger"
@@ -126,7 +131,7 @@ export function DeleteSubjectModal({ subject, onConfirm, onClose }: { subject: S
               onClose()
             }}
           >
-            Delete subject
+            {tr('Delete subject')}
           </Btn>
         </>
       }
@@ -156,21 +161,24 @@ export function ScoreModal({
   const [rows, setRows] = useState<ScoreEntry[]>(() => (category.scores.length ? category.scores : [blank(1, 100)]))
   const fits = (r: ScoreEntry) => r.score == null || (r.score >= 0 && r.score <= r.total)
   const valid = rows.every((r) => r.label.trim() && r.total > 0 && fits(r))
-  const avg = categoryAvg({ ...category, scores: rows })
+  const { data } = useUser()
+  const liveAvg = categoryAvg({ ...category, scores: rows })
+  const [calculated, setCalculated] = useState(liveAvg)
+  const avg = data.settings.autoCalc ? liveAvg : calculated
   const part = subject.parts.length > 1 && subject.parts.find((p) => p.categories.some((c) => c.id === category.id))
   const set = (i: number, patch: Partial<ScoreEntry>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
 
   return (
     <Dialog
-      eyebrow={`${subject.code || subject.name} · ${category.weight}%${part ? ` of ${part.name}` : ''}`}
-      title={`Edit ${category.name} scores`}
+      eyebrow={[subject.code || subject.name, part && part.name, `${category.name} ${category.weight}%`].filter(Boolean).join(' · ')}
+      title={tr('Edit {category} scores', { category: category.name })}
       onClose={onClose}
       width={580}
-      description="Leave a score blank until it’s graded. Each one counts as score ÷ total × 50 + 50, so 40/50 is 90%."
+      description={tr('Leave a score blank until it’s graded. Each one counts as score ÷ total × 50 + 50, so 40/50 is 90%.')}
       footer={
         <>
           <Btn v="ghost" onClick={onClose}>
-            Cancel
+            {tr('Cancel')}
           </Btn>
           <Btn
             disabled={!valid}
@@ -179,7 +187,7 @@ export function ScoreModal({
               onClose()
             }}
           >
-            Save scores
+            {tr('Save scores')}
           </Btn>
         </>
       }
@@ -187,18 +195,18 @@ export function ScoreModal({
       <Warning text={warning} />
       <div className="modal-scroll">
         <div className="score-row eyebrow mb-2">
-          <span>Item</span>
-          <span>Score</span>
+          <span>{tr('Item')}</span>
+          <span>{tr('Score')}</span>
           <span />
-          <span>Total</span>
+          <span>{tr('Total')}</span>
           <span />
         </div>
         <div className="vstack gap-2">
           {rows.map((r, i) => (
             <div key={r.id} className="score-row">
-              <Input aria-label="Item name" value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
+              <Input aria-label={tr('Item name')} maxLength={80} value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
               <NumberInput
-                aria-label="Score"
+                aria-label={tr('Score')}
                 min={0}
                 placeholder="—"
                 value={r.score}
@@ -206,10 +214,10 @@ export function ScoreModal({
                 className={fits(r) ? '' : 'border-danger'}
               />
               <span className="text-center text-body-tertiary">/</span>
-              <NumberInput aria-label="Total" min={1} value={r.total} onChange={(v) => set(i, { total: v ?? 0 })} />
+              <NumberInput aria-label={tr('Total')} min={1} value={r.total} onChange={(v) => set(i, { total: v ?? 0 })} />
               <button
                 type="button"
-                aria-label={`Remove ${r.label}`}
+                aria-label={tr('Remove {item}', { item: r.label })}
                 onClick={() => confirmDelete(`“${r.label}”`) && setRows(rows.filter((_, j) => j !== i))}
                 className="btn-close"
               />
@@ -223,15 +231,22 @@ export function ScoreModal({
           size="sm"
           onClick={() => setRows([...rows, blank(rows.length + 1, rows[rows.length - 1]?.total ?? 100)])}
         >
-          + Add score
+          {tr('+ Add score')}
         </Btn>
-        <p className="fw-semibold">Average: {avg == null ? '—' : `${avg.toFixed(2)}%`}</p>
+        <div className="d-flex align-items-center gap-2">
+          {!data.settings.autoCalc && (
+            <Btn v="ghost" size="sm" onClick={() => setCalculated(liveAvg)}>
+              {tr('Calculate')}
+            </Btn>
+          )}
+          <p className="fw-semibold">{tr('Average: {grade}', { grade: avg == null ? '—' : `${avg.toFixed(2)}%` })}</p>
+        </div>
       </div>
     </Dialog>
   )
 }
 
-const STATUS: { v: AttendanceStatus; label: string; color: string }[] = [
+const STATUS: { v: AttendanceStatus; label: Text; color: string }[] = [
   { v: 'present', label: 'Present', color: '#286947' },
   { v: 'late', label: 'Late', color: '#d48b1b' },
   { v: 'absent', label: 'Absent', color: '#b8432e' },
@@ -263,16 +278,16 @@ export function AttendanceModal({
     <>
       <Dialog
         eyebrow={subject.code || subject.name}
-        title="Edit attendance"
+        title={tr('Edit attendance')}
         onClose={onClose}
         width={540}
-        description={`Log each class meeting. Present counts as ${worth.present}%, late ${worth.late}%, and absent ${worth.absent}%.`}
+        description={tr('Log each class meeting. Present counts as {present}%, late {late}%, and absent {absent}%.', worth)}
         footer={
           <>
-            <p className="fw-semibold">Attendance rate: {rate == null ? '—' : `${rate.toFixed(0)}%`}</p>
+            <p className="fw-semibold">{tr('Attendance rate: {rate}', { rate: rate == null ? '—' : `${rate.toFixed(0)}%` })}</p>
             <div className="d-flex gap-2">
               <Btn v="ghost" onClick={onClose}>
-                Cancel
+                {tr('Cancel')}
               </Btn>
               <Btn
                 onClick={() => {
@@ -280,7 +295,7 @@ export function AttendanceModal({
                   onClose()
                 }}
               >
-                Save attendance
+                {tr('Save attendance')}
               </Btn>
             </div>
           </>
@@ -288,25 +303,25 @@ export function AttendanceModal({
       >
         <Warning text={warning} />
         <div>
-          <Label aside={formatDate(date)}>Class date</Label>
+          <Label aside={formatDate(date)}>{tr('Class date')}</Label>
           <div className="d-flex flex-wrap align-items-center gap-2">
             <Btn v="chip" size="sm" onClick={() => setCal(true)}>
-              Choose date
+              {tr('Choose date')}
             </Btn>
             <div className="vr my-1" />
             {STATUS.map((s) => (
               <Btn key={s.v} v={status === s.v ? 'chipOn' : 'chip'} size="sm" onClick={() => setStatus(s.v)}>
-                {s.label}
+                {tr(s.label)}
               </Btn>
             ))}
             <Btn size="sm" onClick={add}>
-              Log
+              {tr('Log')}
             </Btn>
           </div>
         </div>
 
         <div className="modal-scroll vstack gap-2">
-          {sorted.length === 0 && <p className="text-body-secondary">No classes logged yet.</p>}
+          {sorted.length === 0 && <p className="text-body-secondary">{tr('No classes logged yet.')}</p>}
           {sorted.map((r) => {
             const s = STATUS.find((x) => x.v === r.status)!
             return (
@@ -314,21 +329,21 @@ export function AttendanceModal({
                 <span className="status-dot" style={{ background: s.color }} />
                 <span className="flex-grow-1 fw-semibold">{formatDate(r.date)}</span>
                 <select
-                  aria-label="Status"
+                  aria-label={tr('Status')}
                   value={r.status}
                   onChange={(e) => setRows(rows.map((x) => (x.date === r.date ? { ...x, status: e.target.value as AttendanceStatus } : x)))}
                   className="form-select form-select-sm w-auto"
                 >
                   {STATUS.map((o) => (
                     <option key={o.v} value={o.v}>
-                      {o.label}
+                      {tr(o.label)}
                     </option>
                   ))}
                 </select>
                 <button
                   type="button"
-                  aria-label="Remove"
-                  onClick={() => confirmDelete(`the ${formatDate(r.date)} attendance record`) && setRows(rows.filter((x) => x.date !== r.date))}
+                  aria-label={tr('Remove')}
+                  onClick={() => confirmDelete(tr('the {date} attendance record', { date: formatDate(r.date) })) && setRows(rows.filter((x) => x.date !== r.date))}
                   className="btn-close"
                 />
               </div>
@@ -338,9 +353,9 @@ export function AttendanceModal({
       </Dialog>
       {cal && (
         <CalendarModal
-          eyebrow={subject.code || 'ATTENDANCE'}
-          title="Choose class date"
-          footerLabel="Selected class date"
+          eyebrow={subject.code || tr('ATTENDANCE')}
+          title={tr('Choose class date')}
+          footerLabel={tr('Selected class date')}
           value={date}
           onPick={setDate}
           onClose={() => setCal(false)}

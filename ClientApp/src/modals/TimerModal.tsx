@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Btn, Check, Dialog, Toggle } from '../components/ui'
 import { PHASE_META, usePomodoro, type PomodoroPhase } from '../lib/PomodoroContext'
+import { tr } from '../lib/i18n'
 
 const DIAL_TICKS = Array.from({ length: 12 }, (_, i) => i * 30)
 
@@ -49,18 +50,22 @@ export default function TimerModal() {
   const statusText = p.finished
     ? p.phase === 'focus'
       ? p.claimed
-        ? `+${p.focusExpReward} XP added`
-        : 'Session complete'
-      : 'Break complete'
+        ? tr('+{exp} XP added', { exp: p.focusExpReward })
+        : tr('Session complete')
+      : tr('Break complete')
     : p.running
       ? p.phase === 'focus'
-        ? 'Focusing'
+        ? tr('Focusing')
         : p.phase === 'short'
-          ? 'Short break'
-          : 'Long break'
+          ? tr('Short break')
+          : tr('Long break')
       : p.left === p.totalSec
-        ? 'Ready'
-        : 'Paused'
+        ? tr('Ready')
+        : tr('Paused')
+
+  const roundText = isInfinite
+    ? tr('Round {n} · ∞', { n: p.currentRound })
+    : tr('Round {n} of {total}', { n: p.currentRound, total: targetRounds })
 
   const submitSubtask = () => {
     if (!subDraft.trim()) return
@@ -70,19 +75,19 @@ export default function TimerModal() {
 
   return (
     <Dialog
-      eyebrow={p.session.isQuest ? `DAILY QUEST · ${p.session.subject.toUpperCase()}` : 'POMODORO TIMER'}
-      title={p.session.isQuest ? p.session.title : 'Focus session'}
+      eyebrow={p.session.isQuest ? tr('DAILY QUEST · {subject}', { subject: p.session.subject.toUpperCase() }) : tr('POMODORO TIMER')}
+      title={p.session.isQuest ? p.session.title : tr('Focus session')}
       onClose={p.closeModal}
       width={740}
       footer={
         <>
           <span className="small text-body-tertiary">
             {p.running
-              ? 'Closing keeps your timer running in the top bar.'
-              : `${p.roundsDone} completed · ${p.focusedMinsTotal}m focused · Shortcuts: Space, R`}
+              ? tr('Closing keeps your timer running in the top bar.')
+              : tr('{rounds} completed · {minutes}m focused · Shortcuts: Space, R', { rounds: p.roundsDone, minutes: p.focusedMinsTotal })}
           </span>
           <Btn v="ghost" size="sm" onClick={p.closeModal}>
-            {p.running ? 'Run in background' : 'Close'}
+            {p.running ? tr('Run in background') : tr('Close')}
           </Btn>
         </>
       }
@@ -92,15 +97,13 @@ export default function TimerModal() {
         <div className="col-md-7 d-flex flex-column align-items-center">
           <div className="w-100 d-flex align-items-center justify-content-between gap-2 small text-body-tertiary">
             <span>
-              <strong className="fw-semibold text-body">{meta.label}</strong> ·{' '}
-              {isInfinite ? `Round ${p.currentRound} · ∞` : `Round ${p.currentRound} of ${p.targetRounds}`}
+              <strong className="fw-semibold text-body">{tr(meta.label)}</strong> ·{' '}
+              {roundText}
             </span>
             <div
               className="d-flex gap-1"
               title={
-                isInfinite
-                  ? `Infinite mode · Round ${p.currentRound} (Long Break every 4 rounds)`
-                  : `Round ${p.currentRound} of ${p.targetRounds}`
+                isInfinite ? tr('Infinite mode · Round {n} (Long Break every 4 rounds)', { n: p.currentRound }) : roundText
               }
             >
               {Array.from({ length: barCount }, (_, dot) => (
@@ -113,15 +116,15 @@ export default function TimerModal() {
             <input
               value={p.session.title}
               onChange={(e) => p.setTaskTitle(e.target.value)}
-              placeholder="What are you working on?"
-              aria-label="Session task"
+              placeholder={tr('What are you working on?')}
+              aria-label={tr('Session task')}
               className="form-control mt-2"
             />
           )}
 
           {p.running && (
             <div className="alert alert-warning w-100 small mt-2 mb-0 py-2">
-              Timer is active — refreshing or closing this tab will reset your progress.
+              {tr('Timer is active — refreshing or closing this tab will reset your progress.')}
             </div>
           )}
 
@@ -167,22 +170,22 @@ export default function TimerModal() {
 
           {/* Primary transport row */}
           <div className="d-flex flex-wrap align-items-center justify-content-center gap-2">
-            <Btn v="ghost" onClick={p.resetCurrent} title="Reset timer (R)">
-              Reset
+            <Btn v="ghost" onClick={p.resetCurrent} title={tr('Reset timer (R)')}>
+              {tr('Reset')}
             </Btn>
-            <Btn v={p.running ? 'dark' : 'primary'} className="px-5" onClick={p.toggleRunning} title="Start / Pause (Space)">
+            <Btn v={p.running ? 'dark' : 'primary'} className="px-5" onClick={p.toggleRunning} title={tr('Start / Pause (Space)')}>
               {p.finished
                 ? p.phase === 'focus'
-                  ? `Start ${PHASE_META[nextBreakPhase].shortLabel}`
-                  : 'Next Round'
+                  ? tr('Start {phase}', { phase: tr(PHASE_META[nextBreakPhase].shortLabel) })
+                  : tr('Next Round')
                 : p.running
-                  ? 'Pause'
+                  ? tr('Pause')
                   : p.left < p.totalSec
-                    ? 'Resume'
-                    : 'Start'}
+                    ? tr('Resume')
+                    : tr('Start')}
             </Btn>
-            <Btn v="ghost" onClick={p.skipPhase} title={p.phase === 'focus' ? 'Skip to break' : 'Skip break and go to next round'}>
-              Skip →
+            <Btn v="ghost" onClick={p.skipPhase} title={p.phase === 'focus' ? tr('Skip to break') : tr('Skip break and go to next round')}>
+              {tr('Skip →')}
             </Btn>
           </div>
 
@@ -200,16 +203,16 @@ export default function TimerModal() {
             {p.phase === 'focus' ? (
               <>
                 <button type="button" onClick={() => p.takeBreakNow('short')} className="btn btn-sm text-success">
-                  Short break ({p.durations.short}m)
+                  {tr('Short break ({n}m)', { n: p.durations.short })}
                 </button>
                 <span className="text-body-tertiary">·</span>
                 <button type="button" onClick={() => p.takeBreakNow('long')} className="btn btn-sm timer-long-break">
-                  Long break ({p.durations.long}m)
+                  {tr('Long break ({n}m)', { n: p.durations.long })}
                 </button>
               </>
             ) : (
               <button type="button" onClick={() => p.switchPhase('focus', true)} className="btn btn-sm text-primary-emphasis">
-                ← Return to Pomodoro
+                {tr('← Return to Pomodoro')}
               </button>
             )}
           </div>
@@ -219,23 +222,23 @@ export default function TimerModal() {
             <div className="alert alert-warning d-flex w-100 align-items-center justify-content-between gap-3 mt-3 py-2 anim-card-pop">
               {p.phase === 'focus' && !p.claimed ? (
                 <>
-                  <span className="fw-semibold">Focus block complete</span>
+                  <span className="fw-semibold">{tr('Focus block complete')}</span>
                   <Btn v="emerald" size="sm" onClick={p.claimReward}>
-                    Claim +{p.focusExpReward} XP
+                    {tr('Claim +{exp} EXP', { exp: p.focusExpReward })}
                   </Btn>
                 </>
               ) : p.phase === 'focus' ? (
                 <>
-                  <span className="fw-medium">Take a break?</span>
+                  <span className="fw-medium">{tr('Take a break?')}</span>
                   <Btn v="dark" size="sm" onClick={() => p.takeBreakNow(nextBreakPhase)}>
-                    Start {PHASE_META[nextBreakPhase].label}
+                    {tr('Start {phase}', { phase: tr(PHASE_META[nextBreakPhase].label) })}
                   </Btn>
                 </>
               ) : (
                 <>
-                  <span className="fw-medium">Ready for the next round?</span>
+                  <span className="fw-medium">{tr('Ready for the next round?')}</span>
                   <Btn size="sm" onClick={p.toggleRunning}>
-                    Start Round {isInfinite || p.currentRound < targetRounds ? p.currentRound + 1 : 1}
+                    {tr('Start Round {n}', { n: isInfinite || p.currentRound < targetRounds ? p.currentRound + 1 : 1 })}
                   </Btn>
                 </>
               )}
@@ -247,22 +250,22 @@ export default function TimerModal() {
         <div className="col-md-5 timer-sidebar d-flex flex-column gap-3 pt-4 pt-md-0 ps-md-4">
           {/* Focus Mode (separated from Breaks) */}
           <div>
-            <p className="eyebrow mb-1">Focus</p>
+            <p className="eyebrow mb-1">{tr('Focus')}</p>
             <Btn
               v={p.phase === 'focus' ? 'dark' : 'chip'}
               onClick={() => p.switchPhase('focus', false)}
               className="w-100 d-flex align-items-center justify-content-between text-start"
             >
               <div>
-                <p>{PHASE_META.focus.label}</p>
-                <p className="small fw-normal opacity-75">{PHASE_META.focus.hint}</p>
+                <p>{tr(PHASE_META.focus.label)}</p>
+                <p className="small fw-normal opacity-75">{tr(PHASE_META.focus.hint)}</p>
               </div>
               <span className={p.phase === 'focus' ? 'text-warning' : ''}>{String(p.durations.focus).padStart(2, '0')}:00</span>
             </Btn>
           </div>
 
           <div>
-            <p className="eyebrow mb-1">Breaks</p>
+            <p className="eyebrow mb-1">{tr('Breaks')}</p>
             <div className="row g-2">
               {(['short', 'long'] as PomodoroPhase[]).map((id) => {
                 const m = PHASE_META[id]
@@ -270,9 +273,9 @@ export default function TimerModal() {
                 return (
                   <div key={id} className="col-6">
                     <Btn v={active ? 'dark' : 'chip'} onClick={() => p.switchPhase(id, false)} className="w-100 px-2 text-start">
-                      <p>{m.label}</p>
+                      <p>{tr(m.label)}</p>
                       <div className="d-flex align-items-baseline justify-content-between gap-1">
-                        <span className="small fw-normal opacity-75">{id === 'short' ? 'Quick' : 'Recharge'}</span>
+                        <span className="small fw-normal opacity-75">{id === 'short' ? tr('Quick') : tr('Recharge')}</span>
                         <span className={`small ${active ? 'text-warning' : ''}`}>{String(p.durations[id]).padStart(2, '0')}:00</span>
                       </div>
                     </Btn>
@@ -285,9 +288,9 @@ export default function TimerModal() {
           {/* Preset Lengths */}
           <div>
             <div className="d-flex align-items-center justify-content-between">
-              <p className="eyebrow">{meta.label} duration</p>
+              <p className="eyebrow">{tr('{phase} duration', { phase: tr(meta.label) })}</p>
               <span className="small fw-semibold text-body-secondary">
-                {p.phase === 'focus' && p.totalSec < 60 ? `${p.totalSec}s` : `${p.durations[p.phase]} min`}
+                {p.phase === 'focus' && p.totalSec < 60 ? `${p.totalSec}s` : tr('{n} min', { n: p.durations[p.phase] })}
               </span>
             </div>
             <div className="d-flex flex-wrap gap-1 mt-2">
@@ -305,15 +308,15 @@ export default function TimerModal() {
                   size="sm"
                   className="px-2"
                   onClick={() => p.applyDemo(15)}
-                  title="Quick 15-second demo timer for testing completion, sound, and XP"
+                  title={tr('Quick 15-second demo timer for testing completion, sound, and XP')}
                 >
-                  Demo (15s)
+                  {tr('Demo (15s)')}
                 </Btn>
               )}
             </div>
             {p.phase === 'focus' && (
               <p className="mt-1 small text-body-tertiary">
-                Reward for this focus length: <span className="fw-semibold text-body-secondary">+{p.focusExpReward} XP</span>
+                {tr('Reward for this focus length:')} <span className="fw-semibold text-body-secondary">+{p.focusExpReward} XP</span>
               </p>
             )}
           </div>
@@ -321,16 +324,16 @@ export default function TimerModal() {
           {/* Rounds editor + Infinite toggle */}
           <div>
             <div className="d-flex align-items-center justify-content-between gap-2">
-              <p className="eyebrow">Rounds</p>
+              <p className="eyebrow">{tr('Rounds')}</p>
               <span className="small text-body-tertiary">
-                {isInfinite ? 'Long break every 4' : targetRounds <= 4 ? `Long break on round ${targetRounds}` : 'Long break every 4 & final'}
+                {isInfinite ? tr('Long break every 4') : targetRounds <= 4 ? tr('Long break on round {n}', { n: targetRounds }) : tr('Long break every 4 & final')}
               </span>
             </div>
             <div className="d-flex align-items-center gap-2 mt-2">
               <div className={`input-group input-group-sm timer-rounds ${isInfinite ? 'opacity-50' : ''}`}>
                 <button
                   type="button"
-                  aria-label="Decrease rounds"
+                  aria-label={tr('Decrease rounds')}
                   onClick={() => p.setTargetRounds(Math.max(1, (p.targetRounds ?? 4) - 1))}
                   className="btn btn-light"
                 >
@@ -339,7 +342,7 @@ export default function TimerModal() {
                 <input
                   type="text"
                   inputMode="numeric"
-                  aria-label="Number of rounds"
+                  aria-label={tr('Number of rounds')}
                   value={p.targetRounds ?? 4}
                   onChange={(e) => {
                     const digits = e.target.value.replace(/[^0-9]/g, '')
@@ -351,7 +354,7 @@ export default function TimerModal() {
                 />
                 <button
                   type="button"
-                  aria-label="Increase rounds"
+                  aria-label={tr('Increase rounds')}
                   onClick={() => p.setTargetRounds(Math.min(20, (p.targetRounds ?? 4) + 1))}
                   className="btn btn-light"
                 >
@@ -365,7 +368,7 @@ export default function TimerModal() {
                 className="flex-grow-1"
                 onClick={() => p.setTargetRounds(isInfinite ? 4 : null)}
               >
-                ∞ Infinite
+                {tr('∞ Infinite')}
               </Btn>
             </div>
           </div>
@@ -375,24 +378,24 @@ export default function TimerModal() {
           {/* Clean Options */}
           <div className="vstack gap-2">
             <div className="d-flex align-items-center justify-content-between gap-2">
-              <span className="fw-medium">Auto-start breaks</span>
-              <Toggle label="Auto-start breaks" on={p.autoBreaks} onChange={p.setAutoBreaks} />
+              <span className="fw-medium">{tr('Auto-start breaks')}</span>
+              <Toggle label={tr('Auto-start breaks')} on={p.autoBreaks} onChange={p.setAutoBreaks} />
             </div>
             <div className="d-flex align-items-center justify-content-between gap-2">
-              <span className="fw-medium">Auto-start focus</span>
-              <Toggle label="Auto-start focus" on={p.autoFocus} onChange={p.setAutoFocus} />
+              <span className="fw-medium">{tr('Auto-start focus')}</span>
+              <Toggle label={tr('Auto-start focus')} on={p.autoFocus} onChange={p.setAutoFocus} />
             </div>
             <div className="d-flex align-items-center justify-content-between gap-2">
               <div className="d-flex align-items-center gap-2">
-                <span className="fw-medium">Sound chime</span>
+                <span className="fw-medium">{tr('Sound chime')}</span>
                 <button type="button" onClick={p.testChime} className="btn btn-link btn-sm p-0">
-                  Test
+                  {tr('Test')}
                 </button>
               </div>
-              <Toggle label="Sound chime" on={p.soundOn} onChange={p.setSoundOn} />
+              <Toggle label={tr('Sound chime')} on={p.soundOn} onChange={p.setSoundOn} />
             </div>
             {p.running && (
-              <p className="small text-primary-emphasis">Leaving or refreshing now will reset this active timer.</p>
+              <p className="small text-primary-emphasis">{tr('Leaving or refreshing now will reset this active timer.')}</p>
             )}
           </div>
 
@@ -400,17 +403,17 @@ export default function TimerModal() {
 
           {/* Minimal Session Goals */}
           <div>
-            <p className="eyebrow">Session checklist</p>
+            <p className="eyebrow">{tr('Session checklist')}</p>
             <div className="d-flex gap-2 mt-2">
               <input
                 value={subDraft}
                 onChange={(e) => setSubDraft(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), submitSubtask())}
-                placeholder="Add a quick goal…"
+                placeholder={tr('Add a quick goal…')}
                 className="form-control form-control-sm"
               />
               <Btn v="chip" size="sm" onClick={submitSubtask} disabled={!subDraft.trim()}>
-                Add
+                {tr('Add')}
               </Btn>
             </div>
             {p.subtasks.length > 0 && (
@@ -421,7 +424,7 @@ export default function TimerModal() {
                     <span className={`flex-grow-1 text-truncate ${st.done ? 'text-decoration-line-through opacity-50' : ''}`}>
                       {st.text}
                     </span>
-                    <button type="button" aria-label="Remove goal" onClick={() => p.removeSubtask(st.id)} className="btn-close" />
+                    <button type="button" aria-label={tr('Remove goal')} onClick={() => p.removeSubtask(st.id)} className="btn-close" />
                   </li>
                 ))}
               </ul>

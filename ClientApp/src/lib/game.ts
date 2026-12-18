@@ -1,9 +1,14 @@
 import { LEVELS, type Level } from '../data/levels'
-import { dayKey, today, uid } from './db'
+import { binarySearch, mergeSort } from './algorithms'
+import { addDays, dayKey, daysBetween, today } from './dates'
+import { uid } from './db'
+import { tr, type Text } from './i18n'
 import type {
   AttendanceStatus,
   Category,
+  ClassId,
   FormulaPart,
+  Intensity,
   ScoreEntry,
   Settings,
   Subject,
@@ -16,29 +21,31 @@ import type {
 export const EXP_PER_LEVEL = 10
 export const LEVEL_EXP = 4
 export const FINAL_EXP = 7
-export const MAX_LEVELS = LEVELS.length
+/** The longest a track can get. */
+export const MAX_LEVELS = 30
 
 export function stats(exp: number) {
   const level = Math.floor(exp / EXP_PER_LEVEL)
   return { level, hp: 5 + level * 2, mana: 3 + level, into: exp % EXP_PER_LEVEL, need: EXP_PER_LEVEL }
 }
 
-export const DAILY_JOURNEY_TASK_LIMIT = 11
+/** Journey levels that earn EXP per day. Later ones still count as done, but earn nothing. */
+export const DAILY_EXP_LEVELS = 11
 
-export const journeyTasksDoneToday = (d: UserData) =>
+export const journeyLevelsDoneToday = (d: UserData) =>
   d.tracks.flatMap((t) => t.levels).filter((l) => l.done && l.completedAt && dayKey(new Date(l.completedAt)) === today()).length
 
-export const CLASSES = {
+export const CLASSES: Record<ClassId, { name: string; blurb: Text }> = {
   fighter: { name: 'Fighter', blurb: 'Charges head-first into every deadline.' },
   mage: { name: 'Mage', blurb: 'Channels focus into deep mastery.' },
   necromancer: { name: 'Necromancer', blurb: 'Revives forgotten topics before exams.' },
   archer: { name: 'Archer', blurb: 'Hits exam targets with sharp precision.' },
   rogue: { name: 'Rogue', blurb: 'Clears study quests with lightning sprints.' },
   paladin: { name: 'Paladin', blurb: 'Guards steady streaks and uplifts the party.' },
-} as const
+}
 
 export const className = (id: string | null | undefined) =>
-  id && id in CLASSES ? CLASSES[id as keyof typeof CLASSES].name : 'Adventurer'
+  id && id in CLASSES ? CLASSES[id as ClassId].name : tr('Adventurer')
 
 /* ---------- Grades ---------- */
 
@@ -154,7 +161,7 @@ export function formatGrade(pct: number | null, system: Settings['gradeSystem'])
       [76, '2.75'],
       [75, '3.00'],
     ]
-    return table.find(([min]) => pct >= min)?.[1] ?? '5.00'
+    return binarySearch(table, ([min]) => pct >= min)?.[1] ?? '5.00'
   }
   return `${pct.toFixed(2)}%`
 }
@@ -166,6 +173,7 @@ export const weightsTotal = (ws: { weight: number }[]) =>
 
 export interface Suggestion {
   id: string
+  kind: 'below' | 'score' | 'task'
   subjectId: string | null
   subject: string
   cue: string
@@ -173,14 +181,22 @@ export interface Suggestion {
   detail: string
   next: string
   minutes: number
-  focus: string
+  /** Title of the focus session it starts. */
+  session: string
+}
+
+/** "“Lab report” is due tomorrow." */
+export function dueText(title: string, days: number) {
+  if (days < 0) return tr('“{title}” is overdue.', { title })
+  if (days === 0) return tr('“{title}” is due today.', { title })
+  if (days === 1) return tr('“{title}” is due tomorrow.', { title })
+  return tr('“{title}” is due in {n} days.', { title, n: days })
 }
 
 export function suggestions(d: UserData): Suggestion[] {
   const st = d.settings
   if (!st.smartSuggestions) return []
   const out: Suggestion[] = []
-  const now = new Date(today())
   for (const s of d.subjects) {
     const g = subjectGrade(s)
     const target = s.goal ?? st.targetGoal
@@ -189,18 +205,20 @@ export function suggestions(d: UserData): Suggestion[] {
       .map((c) => ({ c, avg: categoryAvg(c) }))
       .filter((x) => x.avg != null)
       .sort((a, b) => a.avg! - b.avg!)[0]
+    const review = (focus: string) => tr('{subject} — {focus} Review', { subject: s.name, focus })
     if (st.suggestBelowTarget && g != null && g < target) {
-      const focus = weakest?.c.name ?? 'core topics'
+      const focus = weakest?.c.name ?? tr('core topics')
       out.push({
         id: `below-${s.id}`,
+        kind: 'below',
         subjectId: s.id,
         subject: s.name,
-        cue: 'BELOW TARGET',
-        headline: `${(target - g).toFixed(2)}% below target. Focus next study session on ${focus}`,
-        detail: `Review your lowest ${focus.toLowerCase()} results first, then redo one problem from each without notes.`,
-        next: `Next step: Start the ${s.code || s.name} ${focus} review daily quest.`,
+        cue: tr('BELOW TARGET'),
+        headline: tr('{percent}% below target. Focus next study session on {focus}', { percent: (target - g).toFixed(2), focus }),
+        detail: tr('Review your lowest {focus} results first, then redo one problem from each without notes.', { focus }),
+        next: tr('Next step: Start the {subject} {focus} review daily quest.', { subject: s.code || s.name, focus }),
         minutes: st.focusMinutes,
-        focus,
+        session: review(focus),
       })
     }
     if (st.suggestRequiredScore) {
@@ -209,17 +227,22 @@ export function suggestions(d: UserData): Suggestion[] {
       if (req != null && req > 0 && open && !out.some((o) => o.subjectId === s.id)) {
         out.push({
           id: `req-${s.id}`,
+          kind: 'score',
           subjectId: s.id,
           subject: s.name,
-          cue: 'TARGET SCORE',
+          cue: tr('TARGET SCORE'),
           headline:
             req > 100
-              ? `Your ${target}% goal is out of reach this term—aim for your best on ${open.name}`
-              : `Need ${ceilScore(req)}% of the points on upcoming ${open.name} to stay on track for your ${target}% goal`,
-          detail: 'Start with previous mistakes, then practice a short mixed set without your notes.',
-          next: 'Next step: Do one timed practice set.',
+              ? tr('Your {target}% goal is out of reach this term—aim for your best on {item}', { target, item: open.name })
+              : tr('Need {score}% of the points on upcoming {item} to stay on track for your {target}% goal', {
+                  score: ceilScore(req),
+                  item: open.name,
+                  target,
+                }),
+          detail: tr('Start with previous mistakes, then practice a short mixed set without your notes.'),
+          next: tr('Next step: Do one timed practice set.'),
           minutes: st.focusMinutes,
-          focus: open.name,
+          session: review(open.name),
         })
       }
     }
@@ -227,19 +250,22 @@ export function suggestions(d: UserData): Suggestion[] {
   if (st.suggestUpcoming) {
     for (const t of d.todos) {
       if (t.done) continue
-      const days = Math.round((new Date(t.deadline).getTime() - now.getTime()) / 86400000)
+      const days = daysBetween(today(), t.deadline)
       if (days < 0 || days > 7) continue
       const sub = d.subjects.find((s) => s.id === t.subjectId)
       out.push({
         id: `todo-${t.id}`,
+        kind: 'task',
         subjectId: t.subjectId,
-        subject: sub?.name ?? 'Personal',
-        cue: days === 0 ? 'DUE TODAY' : 'UPCOMING',
-        headline: `“${t.title}” is due ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}.`,
-        detail: `Break it into small steps and finish the hardest part first. Intensity: ${t.intensity}.`,
-        next: 'Next step: Start a focus session on this task.',
+        subject: sub?.name ?? tr('Personal'),
+        cue: days === 0 ? tr('DUE TODAY') : tr('UPCOMING'),
+        headline: dueText(t.title, days),
+        detail: tr('Break it into small steps and finish the hardest part first. Intensity: {intensity}.', {
+          intensity: tr(INTENSITIES[t.intensity]),
+        }),
+        next: tr('Next step: Start a focus session on this task.'),
         minutes: t.intensity === 'heavy' ? 50 : t.intensity === 'medium' ? 25 : 15,
-        focus: t.title,
+        session: t.title,
       })
     }
   }
@@ -256,23 +282,20 @@ export interface Quest {
 export function dailyQuests(d: UserData): Quest[] {
   const fromSuggestions = (d.settings.questPairing ? suggestions(d) : []).map((s) => ({
     id: s.id,
-    title:
-      s.cue === 'UPCOMING' || s.cue === 'DUE TODAY'
-        ? s.headline.split('”')[0].replace('“', '')
-        : `${s.subject} — ${s.focus} Review`,
+    title: s.session,
     subject: s.subject,
     minutes: s.minutes,
   }))
   const fill: Quest[] = d.subjects.map((s) => ({
     id: `study-${s.id}`,
-    title: `${s.name} — Study session`,
+    title: tr('{subject} — Study session', { subject: s.name }),
     subject: s.code || s.name,
     minutes: d.settings.focusMinutes,
   }))
   const generic: Quest = {
     id: 'focus-general',
-    title: 'Deep focus sprint',
-    subject: 'Any subject',
+    title: tr('Deep focus sprint'),
+    subject: tr('Any subject'),
     minutes: d.settings.focusMinutes,
   }
   const seen = new Set<string>()
@@ -283,7 +306,7 @@ export function dailyQuests(d: UserData): Quest[] {
 
 /* ---------- Journey Tracks ---------- */
 
-const TEMPLATES = [
+const TEMPLATES: [Text, Text][] = [
   ['Foundations', 'Skim the overview and write 5 key terms in your own words'],
   ['Core Concepts', 'Summarize the main ideas clearly with examples'],
   ['Worked Examples', 'Re-solve two worked examples step by step'],
@@ -306,10 +329,13 @@ export function pickMap(taken: number[] = []) {
 
 export const DEFAULT_LEVELS = 7
 
+/** The name a student gave a file, or the file's own name without its extension. */
+const fileTitle = (f: { name: string; label?: string | null }) => f.label?.trim() || f.name.replace(/\.[^.]+$/, '')
+
 export function generateTrack(
   subject: Subject,
   topic: string,
-  files: { name: string }[],
+  files: { name: string; label?: string | null }[],
   count = DEFAULT_LEVELS,
   takenMaps: number[] = [],
 ): Track {
@@ -319,18 +345,20 @@ export function generateTrack(
   const fileLevels = files
     .slice(0, Math.max(0, regular - 2))
     .map((f) => ({
-      title: `Study: ${f.name.replace(/\.[^.]+$/, '')}`,
-      task: `Read through ${f.name} and submit 3 key takeaways from the lesson`,
+      title: tr('Study: {file}', { file: fileTitle(f) }),
+      task: tr('Read through {file} and submit 3 key takeaways from the lesson', { file: fileTitle(f) }),
     }))
-  const tpl = TEMPLATES.map(([a, b]) => ({ title: `${t} · ${a}`, task: b }))
+  const tpl = TEMPLATES.map(([a, b]) => ({ title: `${t} · ${tr(a)}`, task: tr(b) }))
   const pool = [tpl[0], ...fileLevels, ...tpl.slice(1)]
   for (let i = 0; i < regular; i++) {
-    levels.push({ id: uid(), title: pool[i % pool.length].title, task: pool[i % pool.length].task, done: false, files: [] })
+    const { title, task } = pool[i % pool.length]
+    const round = Math.floor(i / pool.length) + 1
+    levels.push({ id: uid(), title: round > 1 ? `${title} (${round})` : title, task, done: false, files: [] })
   }
   levels.push({
     id: uid(),
-    title: `${t} Mastery Check`,
-    task: 'Upload your final work and lesson sources to conquer the castle',
+    title: tr('{topic} Mastery Check', { topic: t }),
+    task: tr('Upload your final work and lesson sources to conquer the castle'),
     done: false,
     files: [],
   })
@@ -346,15 +374,45 @@ export function generateTrack(
   }
 }
 
+/** Renames a track, along with the levels that are named after its topic. */
+export function renameTrack(track: Track, topic: string) {
+  for (const l of track.levels) {
+    if (l.title.startsWith(`${track.topic} `)) l.title = topic + l.title.slice(track.topic.length)
+  }
+  track.topic = topic
+  track.title = topic
+}
+
+const ROAD = LEVELS.slice(0, -1)
+const CASTLE = LEVELS[LEVELS.length - 1]
+/** Length of the shortest stretch between two spots, times the number of stretches. */
+const TIGHTEST_ROAD = 3700
+
+/** Where a level stands. With more levels than spots on the map, they spread out along the road between the spots. */
+function roadSpot(i: number, count: number): Level {
+  if (count <= ROAD.length) return ROAD[i]
+  const at = (i * (ROAD.length - 1)) / (count - 1)
+  const from = ROAD[Math.floor(at)]
+  const to = ROAD[Math.ceil(at)]
+  const size = Math.min(ROAD[0].size, TIGHTEST_ROAD / (count - 1))
+  const between = (a: number, b: number) => a + (b - a) * (at % 1)
+  return {
+    ...ROAD[i % ROAD.length],
+    stage: ROAD[Math.round(at)].stage,
+    size,
+    x: between(from.x + from.size / 2, to.x + to.size / 2) - size / 2,
+    y: between(from.y + from.size / 2, to.y + to.size / 2) - size / 2,
+  }
+}
+
 export function trackToLevels(track: Track): Level[] {
   const n = track.levels.length
   return track.levels.map((tl, i) => {
     const final = i === n - 1
-    const slot = final ? LEVELS[LEVELS.length - 1] : LEVELS[i]
     return {
-      ...slot,
+      ...(final ? CASTLE : roadSpot(i, n - 1)),
       id: i + 1,
-      heading: final ? 'FINAL STAGE:' : `LEVEL ${i + 1}:`,
+      heading: final ? tr('FINAL STAGE:') : tr('LEVEL {n}:', { n: i + 1 }),
       topic: tl.title.endsWith(':') ? tl.title : `${tl.title}:`,
       task: tl.task,
       exp: final ? FINAL_EXP : LEVEL_EXP,
@@ -367,11 +425,11 @@ export function trackToLevels(track: Track): Level[] {
 
 export function streak(heatmap: Record<string, number>) {
   let n = 0
-  const d = new Date()
-  if (!heatmap[dayKey(d)]) d.setDate(d.getDate() - 1)
-  while (heatmap[dayKey(d)]) {
+  let day = today()
+  if (!heatmap[day]) day = addDays(day, -1)
+  while (heatmap[day]) {
     n++
-    d.setDate(d.getDate() - 1)
+    day = addDays(day, -1)
   }
   return n
 }
@@ -394,42 +452,44 @@ export interface Achievement {
 }
 
 export type CosmeticKind = 'hair' | 'clothes'
-export interface CosmeticUnlock {
+
+export interface Cosmetic {
   kind: CosmeticKind
+  /** Place in the HAIR or CLOTHES list. */
   index: number
-  achievementIds: string[]
 }
 
-export const COSMETIC_UNLOCKS: CosmeticUnlock[] = [
-  { kind: 'hair', index: 4, achievementIds: ['first-step'] },
-  { kind: 'hair', index: 5, achievementIds: ['knowledge-seeker'] },
-  { kind: 'hair', index: 6, achievementIds: ['consistency'] },
-  { kind: 'hair', index: 7, achievementIds: ['castle'] },
-  { kind: 'clothes', index: 4, achievementIds: ['master-of-tasks'] },
-  { kind: 'clothes', index: 5, achievementIds: ['scholar'] },
-  { kind: 'clothes', index: 6, achievementIds: ['high-achiever'] },
-  { kind: 'clothes', index: 7, achievementIds: ['level5'] },
+/** Costumes that stay locked until an achievement is earned. Everything else is free. */
+const COSMETIC_UNLOCKS: (Cosmetic & { achievement: string })[] = [
+  { kind: 'hair', index: 4, achievement: 'first-step' },
+  { kind: 'hair', index: 5, achievement: 'knowledge-seeker' },
+  { kind: 'hair', index: 6, achievement: 'consistency' },
+  { kind: 'hair', index: 7, achievement: 'castle' },
+  { kind: 'clothes', index: 4, achievement: 'master-of-tasks' },
+  { kind: 'clothes', index: 5, achievement: 'scholar' },
+  { kind: 'clothes', index: 6, achievement: 'high-achiever' },
+  { kind: 'clothes', index: 7, achievement: 'level5' },
 ]
 
-export const cosmeticKey = (kind: CosmeticKind, index: number) => `${kind}:${index}`
+export const cosmeticKey = (c: Cosmetic) => `${c.kind}:${c.index}`
 
-export function cosmeticUnlockFor(kind: CosmeticKind, index: number) {
-  return COSMETIC_UNLOCKS.find((u) => u.kind === kind && u.index === index) ?? null
+/** The achievement that unlocks a costume, or null when it is free. */
+export function cosmeticSource(all: UserData, kind: CosmeticKind, index: number): Achievement | null {
+  const rule = COSMETIC_UNLOCKS.find((u) => u.kind === kind && u.index === index)
+  return achievements(all).find((a) => a.id === rule?.achievement) ?? null
 }
 
-export function isCosmeticUnlocked(d: UserData, kind: CosmeticKind, index: number) {
-  const rule = cosmeticUnlockFor(kind, index)
-  if (!rule) return true
-  const earned = new Set(achievements(d).filter((a) => a.earned).map((a) => a.id))
-  return rule.achievementIds.every((id) => earned.has(id))
-}
+export const isCosmeticUnlocked = (all: UserData, kind: CosmeticKind, index: number) =>
+  cosmeticSource(all, kind, index)?.earned ?? true
 
-export function cosmeticUnlockText(d: UserData, kind: CosmeticKind, index: number) {
-  const rule = cosmeticUnlockFor(kind, index)
-  if (!rule) return ''
-  const byId = new Map(achievements(d).map((a) => [a.id, a]))
-  const names = rule.achievementIds.map((id) => byId.get(id)?.name ?? id)
-  return names.length === 1 ? `Unlock by completing: ${names[0]}` : `Unlock by completing: ${names.join(', ')}`
+/** The costume that comes with an achievement. */
+export const cosmeticOf = (achievement: string): Cosmetic | null =>
+  COSMETIC_UNLOCKS.find((u) => u.achievement === achievement) ?? null
+
+/** Unlocked costumes the student has not seen yet. */
+export function newCosmetics(all: UserData): Cosmetic[] {
+  const earned = new Set(achievements(all).filter((a) => a.earned).map((a) => a.id))
+  return COSMETIC_UNLOCKS.filter((u) => earned.has(u.achievement) && !all.seenCosmetics.includes(cosmeticKey(u)))
 }
 
 export function achievements(d: UserData): Achievement[] {
@@ -446,16 +506,16 @@ export function achievements(d: UserData): Achievement[] {
 
   const make = (
     id: string,
-    name: string,
-    desc: string,
+    name: Text,
+    desc: Text,
     icon: string,
     current: number,
     target: number,
     expReward: number,
   ): Achievement => ({
     id,
-    name,
-    desc,
+    name: tr(name),
+    desc: tr(desc),
     icon,
     current: Math.min(current, target),
     target,
@@ -478,32 +538,21 @@ export function achievements(d: UserData): Achievement[] {
 }
 
 export const subjectLabel = (subjects: Subject[], id: string | null) => {
-  if (!id) return 'Personal'
   const s = subjects.find((x) => x.id === id)
-  return s ? s.code || s.name : 'Personal'
+  return s ? s.code || s.name : tr('Personal')
 }
 
 let confirmOn = true
 export const setConfirmPrompts = (on: boolean) => (confirmOn = on)
-export const confirmDelete = (what: string) => !confirmOn || window.confirm(`Delete ${what}? This can't be undone.`)
+export const confirmDelete = (what: string) => !confirmOn || window.confirm(tr('Delete {what}? This can’t be undone.', { what }))
 
-let dateFmt: Settings['dateFormat'] = 'mdy-short'
-export const setDateFormat = (f: Settings['dateFormat']) => (dateFmt = f)
-
-export const formatDate = (iso: string) => {
-  const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso)
-  const dd = String(d.getDate()).padStart(2, '0')
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  if (dateFmt === 'mm/dd/yyyy') return `${mm}/${dd}/${d.getFullYear()}`
-  if (dateFmt === 'dd/mm/yyyy') return `${dd}/${mm}/${d.getFullYear()}`
-  if (dateFmt === 'yyyy-mm-dd') return `${d.getFullYear()}-${mm}-${dd}`
-  return `${d.toLocaleString('en-US', { month: 'short' })}. ${d.getDate()}, ${d.getFullYear()}`
-}
+export const INTENSITIES: Record<Intensity, Text> = { light: 'Light', medium: 'Medium', heavy: 'Heavy' }
 
 const INTENSITY_ORDER = { heavy: 0, medium: 1, light: 2 }
 
 export const sortTodos = (ts: Todo[], by: 'due' | 'intensity' = 'due') =>
-  [...ts].sort(
+  mergeSort(
+    ts,
     (a, b) =>
       (by === 'intensity' ? INTENSITY_ORDER[a.intensity] - INTENSITY_ORDER[b.intensity] : 0) || a.deadline.localeCompare(b.deadline),
   )

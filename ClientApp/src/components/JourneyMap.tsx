@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { LEVELS, STAGE_LABELS, WORLD_H, WORLD_W, type Level, type LevelStatus, type Stage } from '../data/levels'
 import { AmbientOver, AmbientUnder, type AmbientTheme } from './Ambient'
+import { tr, type Text } from '../lib/i18n'
 import TaskCard from './TaskCard'
 
 const MIN_SCALE = 0.62
 
-export const MAP_VARIANTS: { name: string; src?: string; theme: AmbientTheme }[] = [
+const STATUS: Record<LevelStatus, Text> = { completed: 'Completed', available: 'Available', locked: 'Locked' }
+
+export const MAP_VARIANTS: { name: Text; src?: string; theme: AmbientTheme }[] = [
   { name: 'Meadow Kingdom', theme: 'meadow' },
   { name: 'Frost Kingdom', src: '/assets/db12b0d9b87614b5-pixel.png', theme: 'frost' },
   { name: 'Ember Realm', src: '/assets/5931d065a30ed555-pixel.png', theme: 'ember' },
@@ -172,7 +175,7 @@ export default function JourneyMap(props: Props) {
                   style={{ left: s.x, top: s.y, width: s.w }}
                 >
                   <span className="font-zilla" style={{ left: s.textLeft }}>
-                    {s.text}
+                    {tr(s.text)}
                   </span>
                 </button>
               ))}
@@ -193,7 +196,7 @@ export default function JourneyMap(props: Props) {
               />
             ))}
 
-            <button type="button" aria-label="Toggle leaderboard" onClick={onOpenLeaderboard} className="map-board-tab">
+            <button type="button" aria-label={tr('Toggle leaderboard')} onClick={onOpenLeaderboard} className="map-board-tab">
               <img alt="" width={60} height={33} src="/assets/ff32c.svg" />
             </button>
 
@@ -231,7 +234,7 @@ function LevelButton({ level, status, selected, onClick }: { level: Level; statu
   return (
     <button
       type="button"
-      aria-label={`Level ${level.id}: ${level.topic} ${status}`}
+      aria-label={`${level.heading} ${level.topic} ${tr(STATUS[status])}`}
       onClick={() => {
         setPop((p) => p + 1)
         onClick()

@@ -1,22 +1,17 @@
 using System.ComponentModel.DataAnnotations;
-using System.Text.Json;
 
 namespace Gradey.Models.Dtos;
 
-public class SaveSettingsRequest
+public class UpdateAccountRequest
 {
-    [MaxLength(60)]
-    public string? DisplayName { get; set; }
+    [Required(ErrorMessage = "Username is required.")]
+    [RegularExpression(AccountRules.Username, ErrorMessage = AccountRules.UsernameMessage)]
+    public string Username { get; set; } = string.Empty;
 
-    [MaxLength(40)]
-    public string? UsernameHandle { get; set; }
-
-    [EmailAddress]
+    [Required(ErrorMessage = "Email address is required.")]
+    [EmailAddress(ErrorMessage = "Enter a valid email address.")]
     [MaxLength(180)]
-    public string? Email { get; set; }
-
-    [Required]
-    public JsonElement Settings { get; set; }
+    public string Email { get; set; } = string.Empty;
 }
 
 public class ChangePasswordRequest
@@ -26,36 +21,17 @@ public class ChangePasswordRequest
 
     [Required(ErrorMessage = "New password is required.")]
     [MinLength(6, ErrorMessage = "New password must be at least 6 characters.")]
+    [MaxLength(100)]
     public string NewPassword { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Please confirm your new password.")]
+    [Compare(nameof(NewPassword), ErrorMessage = "New password and confirmation do not match.")]
     public string ConfirmPassword { get; set; } = string.Empty;
-}
-
-public class ResetSemesterRequest
-{
-    [Required]
-    public string ConfirmationText { get; set; } = string.Empty;
-
-    [MaxLength(40)]
-    public string? NewSemester { get; set; }
-
-    [MaxLength(10)]
-    public string? SchoolYearStart { get; set; }
-
-    [MaxLength(10)]
-    public string? SchoolYearEnd { get; set; }
 }
 
 public class DeleteAccountRequest
 {
-    [Required]
-    public string ConfirmationText { get; set; } = string.Empty;
-
-    public string? Password { get; set; }
+    [Required(ErrorMessage = "Enter your password to delete your account.")]
+    public string Password { get; set; } = string.Empty;
 }
 
-public class RevokeSessionRequest
-{
-    public string? SessionId { get; set; }
-}
+public record SessionDto(Guid Id, string Device, string? IpAddress, DateTime SignedInAt, DateTime LastSeenAt, bool IsCurrent);

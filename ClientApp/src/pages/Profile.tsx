@@ -1,43 +1,48 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { CharacterSprite } from '../components/Character'
 import PixelLandscape, { ABOUT_LANDSCAPE } from '../components/PixelLandscape'
 import { Btn, Card, CountPill, PageWrap, SectionTitle } from '../components/ui'
 import { log, useUser } from '../lib/AppContext'
-import { dayKey } from '../lib/db'
-import { achievements, className, formatDate, formatGrade, highestGrade, overallAverage, stats, streak } from '../lib/game'
-import type { CoverTheme, Page } from '../lib/types'
+import { addDays, formatDate, formatTime, monthName, today } from '../lib/dates'
+import { achievements, className, formatGrade, highestGrade, overallAverage, stats, streak } from '../lib/game'
+import { tr, trn, type Text } from '../lib/i18n'
+import type { Activity, CoverTheme, Page } from '../lib/types'
 import { AchievementsBoard } from './Achievements'
 
 const BIO_MAX = 300
 
-const COVER_STYLES: Record<CoverTheme, { label: string; img?: string }> = {
+const COVER_STYLES: Record<CoverTheme, { label: Text; img?: string }> = {
   meadow: { label: 'Castle Meadow' },
   frost: { label: 'Frost Kingdom', img: '/assets/db12b0d9b87614b5-hq.webp' },
   ember: { label: 'Ember Realm', img: '/assets/5931d065a30ed555-hq.webp' },
   starfall: { label: 'Starfall Isle', img: '/assets/a8f7c18170e2140b-hq.webp' },
 }
+const KINDS = {
+  all: 'All',
+  journey: 'Journey',
+  quest: 'Quests',
+  todo: 'Tasks',
+  subject: 'Subjects',
+  social: 'Friends',
+  profile: 'Profile',
+} satisfies Record<Activity['kind'] | 'all', Text>
+
 const COVER_ORDER: CoverTheme[] = ['meadow', 'frost', 'ember', 'starfall']
 
 function YearlyHeatmap({ map }: { map: Record<string, number> }) {
   const weeks = 26
-  const { cells, months } = useMemo(() => {
-    const end = new Date()
-    const start = new Date(end)
-    start.setDate(end.getDate() - ((end.getDay() + 6) % 7) - (weeks - 1) * 7)
-    const out: { k: string; n: number; future: boolean }[] = []
-    const mLabels: { col: number; label: string }[] = []
-    const d = new Date(start)
-    let lastMonth = -1
-    for (let i = 0; i < weeks * 7; i++) {
-      if (i % 7 === 0 && d.getMonth() !== lastMonth) {
-        mLabels.push({ col: Math.floor(i / 7), label: d.toLocaleString('en-US', { month: 'short' }) })
-        lastMonth = d.getMonth()
-      }
-      out.push({ k: dayKey(d), n: map[dayKey(d)] ?? 0, future: d > end })
-      d.setDate(d.getDate() + 1)
-    }
-    return { cells: out, months: mLabels }
-  }, [map])
+  const end = today()
+  const weekday = (new Date(end).getUTCDay() + 6) % 7
+  const start = addDays(end, -weekday - (weeks - 1) * 7)
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => {
+    const k = addDays(start, i)
+    return { k, n: map[k] ?? 0, future: k > end }
+  })
+  /** The month of a column's first day, when the column before it starts in another month. */
+  const monthLabel = (col: number) => {
+    const month = (c: number) => Number(cells[c * 7].k.slice(5, 7))
+    return col === 0 || month(col) !== month(col - 1) ? monthName(month(col)) : ''
+  }
 
   const total = Object.values(map).reduce((a, b) => a + b, 0)
   const shade = (n: number) =>
@@ -48,22 +53,21 @@ function YearlyHeatmap({ map }: { map: Record<string, number> }) {
       <div className="heatmap">
         {/* Month headers */}
         <div className="heatmap-months">
-          {Array.from({ length: weeks }, (_, col) => {
-            const found = months.find((m) => m.col === col)
-            return <span key={col}>{found ? found.label : ''}</span>
-          })}
+          {Array.from({ length: weeks }, (_, col) => (
+            <span key={col}>{monthLabel(col)}</span>
+          ))}
         </div>
         <div className="d-flex gap-2">
           <div className="heatmap-days">
-            <span>Mon</span>
-            <span>Wed</span>
-            <span>Fri</span>
+            <span>{tr('Mon')}</span>
+            <span>{tr('Wed')}</span>
+            <span>{tr('Fri')}</span>
           </div>
           <div className="heatmap-cells">
             {cells.map((c) => (
               <span
                 key={c.k}
-                title={`${formatDate(c.k)} · ${c.n} activit${c.n === 1 ? 'y' : 'ies'}`}
+                title={`${formatDate(c.k)} · ${trn(c.n, '{n} activity', '{n} activities')}`}
                 className="heatmap-cell"
                 style={{
                   background: c.future ? 'transparent' : shade(c.n),
@@ -76,13 +80,13 @@ function YearlyHeatmap({ map }: { map: Record<string, number> }) {
       </div>
 
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-body-secondary">
-        <span>{total} recorded study activities · {new Date().getFullYear()}</span>
+        <span>{trn(total, '{n} recorded study activity', '{n} recorded study activities')}</span>
         <span className="d-flex align-items-center gap-1">
-          Less{' '}
+          {tr('Less')}{' '}
           {[0, 1, 3, 5, 8].map((n) => (
             <span key={n} className="heatmap-cell" style={{ background: shade(n) }} />
           ))}{' '}
-          More
+          {tr('More')}
         </span>
       </div>
     </div>
@@ -94,7 +98,7 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
   const [tab, setTab] = useState<'overview' | 'achievements' | 'activity'>('overview')
   const [bio, setBio] = useState(data.profile.bio)
   const [editingBio, setEditingBio] = useState(false)
-  const [actFilter, setActFilter] = useState<string>('all')
+  const [actFilter, setActFilter] = useState<keyof typeof KINDS>('all')
 
   const s = stats(data.exp)
   const avg = overallAverage(data.subjects)
@@ -109,7 +113,7 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
     update((d) => {
       d.profile.coverTheme = next
     })
-    toast(`Cover switched to ${COVER_STYLES[next].label}`)
+    toast(tr('Cover switched to {cover}', { cover: tr(COVER_STYLES[next].label) }))
   }
 
   const filteredActivity = data.activity.filter((a) => actFilter === 'all' || a.kind === actFilter)
@@ -134,11 +138,12 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
               </div>
               <div className="overflow-hidden">
                 <div data-bs-theme="dark" className="badge rounded-pill bg-dark eyebrow">
-                  Level {s.level} {className(data.profile.classId)}
+                  {tr('Level {n}', { n: s.level })} {className(data.profile.classId)}
                 </div>
                 <h1 className="mt-2 text-truncate">{data.profile.displayName}</h1>
                 <p className="fw-medium text-body-secondary">
-                  @{account.username} · Joined {formatDate(account.createdAt)} · {streak(data.heatmap)}-day streak
+                  @{account.username} ·{' '}
+                  {tr('Joined {date} · {n}-day streak', { date: formatDate(account.createdAt), n: streak(data.heatmap) })}
                 </p>
               </div>
             </div>
@@ -146,13 +151,13 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
             {/* Cover & profile actions */}
             <div className="d-flex flex-wrap align-items-center gap-2">
               <Btn v="ghost" onClick={cycleCover}>
-                Change cover
+                {tr('Change cover')}
               </Btn>
               <Btn v="ghost" onClick={() => onNavigate('customize')}>
-                Customize
+                {tr('Customize')}
               </Btn>
               <Btn v="dark" onClick={() => onNavigate('settings')}>
-                Edit profile
+                {tr('Edit profile')}
               </Btn>
             </div>
           </div>
@@ -163,26 +168,26 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
           <div className="d-flex align-items-center gap-3 gap-sm-4">
             <div>
               <p className="h3">{data.subjects.length}</p>
-              <p className="small text-body-tertiary">Subjects enrolled</p>
+              <p className="small text-body-tertiary">{tr('Subjects enrolled')}</p>
             </div>
             <div className="vr" />
             <div>
               <p className="h3">{formatGrade(avg, data.settings.gradeSystem)}</p>
-              <p className="small text-body-tertiary">Average grade</p>
+              <p className="small text-body-tertiary">{tr('Average grade')}</p>
             </div>
             <div className="vr" />
             <div>
               <p className="h3 text-success">{formatGrade(hi, data.settings.gradeSystem)}</p>
-              <p className="small text-body-tertiary">Highest grade</p>
+              <p className="small text-body-tertiary">{tr('Highest grade')}</p>
             </div>
           </div>
 
           <div className="nav nav-pills align-self-start align-self-md-center rounded-2 border bg-body-secondary p-1">
             {(
               [
-                ['overview', 'Overview'],
-                ['achievements', 'Achievements'],
-                ['activity', 'Activity'],
+                ['overview', tr('Overview')],
+                ['achievements', tr('Achievements')],
+                ['activity', tr('Activity')],
               ] as const
             ).map(([id, label]) => (
               <button key={id} type="button" onClick={() => setTab(id)} className={`nav-link ${tab === id ? 'active' : ''}`}>
@@ -199,7 +204,7 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
           {/* Bio · About me (Figma #365:71) */}
           <Card bodyClassName="vstack gap-3">
             <SectionTitle
-              title="About me"
+              title={tr('About me')}
               right={
                 !editingBio && (
                   <Btn
@@ -210,7 +215,7 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
                       setEditingBio(true)
                     }}
                   >
-                    {data.profile.bio ? 'Edit bio' : '+ Add bio'}
+                    {data.profile.bio ? tr('Edit bio') : tr('+ Add bio')}
                   </Btn>
                 )
               }
@@ -223,7 +228,7 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
                   maxLength={BIO_MAX}
                   onChange={(e) => setBio(e.target.value.slice(0, BIO_MAX))}
                   rows={4}
-                  placeholder="Share a little about yourself, what you’re learning, or what inspires you…"
+                  placeholder={tr('Share a little about yourself, what you’re learning, or what inspires you…')}
                   className="form-control"
                 />
                 <div className="d-flex align-items-center justify-content-between mt-2">
@@ -232,27 +237,27 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
                   </span>
                   <div className="d-flex gap-2">
                     <Btn v="ghost" size="sm" onClick={() => setEditingBio(false)}>
-                      Cancel
+                      {tr('Cancel')}
                     </Btn>
                     <Btn
                       size="sm"
                       onClick={() => {
                         update((d) => {
                           d.profile.bio = bio.trim()
-                          log(d, 'Updated bio', 'profile')
+                          log(d, tr('Updated bio'), 'profile')
                         })
                         setEditingBio(false)
-                        toast('Bio saved')
+                        toast(tr('Bio saved'))
                       }}
                     >
-                      Save bio
+                      {tr('Save bio')}
                     </Btn>
                   </div>
                 </div>
               </div>
             ) : (
               <p className="profile-bio text-break text-body-secondary">
-                {data.profile.bio || 'Share a little about yourself, what you’re learning, or what inspires you.'}
+                {data.profile.bio || tr('Share a little about yourself, what you’re learning, or what inspires you.')}
               </p>
             )}
           </Card>
@@ -260,13 +265,13 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
           {/* Achievement Showcase (Figma #364:72 — 3 featured milestones + pinned badges) */}
           <Card bodyClassName="vstack gap-4">
             <SectionTitle
-              title="Achievement showcase"
-              sub="Milestones from your learning adventure, all in one place."
+              title={tr('Achievement showcase')}
+              sub={tr('Milestones from your learning adventure, all in one place.')}
               right={
                 <div className="d-flex flex-wrap align-items-center gap-2">
-                  <CountPill>3 featured milestones</CountPill>
+                  <CountPill>{tr('3 featured milestones')}</CountPill>
                   <Btn v="ghost" size="sm" onClick={() => setTab('achievements')}>
-                    View all →
+                    {tr('View all →')}
                   </Btn>
                 </div>
               }
@@ -275,29 +280,29 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
             <div className="row row-cols-1 row-cols-md-3 g-3">
               <div className="col">
                 <div className="milestone milestone-gold">
-                  <p className="eyebrow">High Scorer</p>
+                  <p className="eyebrow">{tr('High Scorer')}</p>
                   <p className="h3 my-2">
-                    {hi != null ? `${formatGrade(hi, data.settings.gradeSystem)} highest` : 'No scores yet'}
+                    {hi != null ? tr('{grade} highest', { grade: formatGrade(hi, data.settings.gradeSystem) }) : tr('No scores yet')}
                   </p>
-                  <p className="small">Keep reaching for your personal best.</p>
+                  <p className="small">{tr('Keep reaching for your personal best.')}</p>
                 </div>
               </div>
               <div className="col">
                 <div className="milestone milestone-green">
-                  <p className="eyebrow">Curious Explorer</p>
+                  <p className="eyebrow">{tr('Curious Explorer')}</p>
                   <p className="h3 my-2">
-                    {data.subjects.length} subject{data.subjects.length === 1 ? '' : 's'} enrolled
+                    {trn(data.subjects.length, '{n} subject enrolled', '{n} subjects enrolled')}
                   </p>
-                  <p className="small">A little curiosity opens a lot of doors.</p>
+                  <p className="small">{tr('A little curiosity opens a lot of doors.')}</p>
                 </div>
               </div>
               <div className="col">
                 <div className="milestone milestone-violet">
-                  <p className="eyebrow">Adventurer Rank</p>
+                  <p className="eyebrow">{tr('Adventurer Rank')}</p>
                   <p className="h3 my-2">
-                    Level {s.level} {className(data.profile.classId)}
+                    {tr('Level {n}', { n: s.level })} {className(data.profile.classId)}
                   </p>
-                  <p className="small">{data.exp} total EXP earned so far.</p>
+                  <p className="small">{tr('{exp} total EXP earned so far.', { exp: data.exp })}</p>
                 </div>
               </div>
             </div>
@@ -309,7 +314,7 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
                     <img alt="" width={40} height={40} className="pixelated" src={a.icon} />
                     <div>
                       <p className="fw-bold">{a.name}</p>
-                      <p className="small text-body-tertiary">Pinned badge</p>
+                      <p className="small text-body-tertiary">{tr('Pinned badge')}</p>
                     </div>
                   </div>
                 ))}
@@ -319,7 +324,7 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
 
           {/* Learning activity · yearly heatmap (Figma #365:77) */}
           <Card bodyClassName="vstack gap-3">
-            <SectionTitle title="Learning activity" sub="Your progress throughout the journey." />
+            <SectionTitle title={tr('Learning activity')} sub={tr('Your progress throughout the journey.')} />
             <YearlyHeatmap map={data.heatmap} />
           </Card>
         </div>
@@ -330,26 +335,26 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
       {tab === 'activity' && (
         <Card bodyClassName="vstack gap-3">
           <SectionTitle
-            title="Journey activity log"
-            sub="Every completed level, study submission, daily quest, and milestone."
-            right={<CountPill>{filteredActivity.length} entries</CountPill>}
+            title={tr('Journey activity log')}
+            sub={tr('Every completed level, study submission, daily quest, and milestone.')}
+            right={<CountPill>{trn(filteredActivity.length, '{n} entry', '{n} entries')}</CountPill>}
           />
           <div className="d-flex flex-wrap gap-2">
-            {['all', 'journey', 'quest', 'todo', 'subject', 'social', 'profile'].map((k) => (
+            {(Object.keys(KINDS) as (keyof typeof KINDS)[]).map((k) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => setActFilter(k)}
-                className={`btn btn-sm rounded-pill text-capitalize ${actFilter === k ? 'btn-dark' : 'btn-light'}`}
+                className={`btn btn-sm rounded-pill ${actFilter === k ? 'btn-dark' : 'btn-light'}`}
               >
-                {k}
+                {tr(KINDS[k])}
               </button>
             ))}
           </div>
 
           <ol className="list-unstyled">
             {filteredActivity.length === 0 && (
-              <p className="py-4 text-body-tertiary">No activity logged in this category yet.</p>
+              <p className="py-4 text-body-tertiary">{tr('No activity logged in this category yet.')}</p>
             )}
             {filteredActivity.map((a, i) => {
               const day = formatDate(a.date)
@@ -359,7 +364,7 @@ export default function Profile({ onNavigate }: { onNavigate: (p: Page) => void 
                   {showDay && <p className={`eyebrow mb-1 ${i === 0 ? '' : 'mt-3'}`}>{day}</p>}
                   <div className="activity-entry d-flex align-items-baseline gap-3 ps-3 py-1">
                     <span className="activity-time small text-body-tertiary">
-                      {new Date(a.date).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                      {formatTime(a.date)}
                     </span>
                     <span className="fw-medium">{a.text}</span>
                   </div>

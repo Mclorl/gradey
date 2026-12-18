@@ -1,804 +1,115 @@
-using System.Net.Sockets;
-using System.Security.Claims;
 using System.Text;
-using System.Text.Json;
-using System.Text.RegularExpressions;
-using Gradey.Data;
-using Gradey.Models;
 using Gradey.Models.Dtos;
 using Gradey.Models.ViewModels;
 using Gradey.Services;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using MySqlConnector;
 
 namespace Gradey.Controllers;
 
-public class SettingsController : Controller
+/// <summary>The Settings page, and the account actions on it.</summary>
+[Authorize]
+public class SettingsController(
+    IAccountService accounts,
+    IPasswordService passwords,
+    ISessionService sessions,
+    ISignInService signIn,
+    ICsvExportService export,
+    IPageModelFactory pages,
+    TimeProvider time) : Controller
 {
-    private const string SessionSettingsKey = "Gradey.PreviewSettingsJson";
-    private const string SessionHandleKey = "Gradey.PreviewUsernameHandle";
-    private const string SessionEmailKey = "Gradey.PreviewEmail";
-    private const string SessionRevokedKey = "Gradey.RevokedSessionIds";
-    private const string SessionSemesterResetKey = "Gradey.SemesterResetAt";
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-    };
-
-    private static readonly Regex HandleRegex = new("^[a-zA-Z0-9._-]{3,30}$", RegexOptions.Compiled);
-
-    private readonly GradeyDbContext _db;
-    private readonly IPasswordHasher<User> _passwordHasher;
-    private readonly ILogger<SettingsController> _logger;
-    private readonly ILoginAttemptLimiter _limiter;
-
-    public SettingsController(
-        GradeyDbContext db,
-        IPasswordHasher<User> passwordHasher,
-        ILogger<SettingsController> logger,
-        ILoginAttemptLimiter limiter)
-    {
-        _db = db;
-        _passwordHasher = passwordHasher;
-        _logger = logger;
-        _limiter = limiter;
-    }
-
     [HttpGet("/Settings")]
     [HttpGet("/Settings/{tab}")]
-    public async Task<IActionResult> Index(string? tab = null)
+    public async Task<IActionResult> Index(string? tab, CancellationToken cancellation) =>
+        View(await pages.CreateAsync(User, "Settings — Gradey", new PageProps { InitialPage = "settings", InitialTab = tab }, cancellation));
+
+    // ---------- Account ----------
+
+    [HttpPut("/api/settings/account")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateAccount([FromBody] UpdateAccountRequest request, CancellationToken cancellation)
     {
-        var requestedTab = string.IsNullOrWhiteSpace(tab)
-            ? Request.Query["tab"].FirstOrDefault()
-            : tab;
+        if (!ModelState.IsValid) return this.InvalidModel();
 
-        var payload = await BuildSettingsPayloadAsync(requestedTab);
-
-        var props = new
-        {
-            initialPage = "settings",
-            initialTab = payload.InitialTab,
-            dbConnected = payload.DbConnected,
-            isAuthenticated = payload.IsAuthenticated,
-        };
-
-        var model = new ReactPageViewModel
-        {
-            Title = "Settings — Gradey",
-            PageName = "settings",
-            PropsJson = JsonSerializer.Serialize(props, JsonOptions),
-        };
-
-        return View(model);
+        var result = await accounts.UpdateAsync(User.GetUserId(), request, cancellation);
+        return result.User is null ? Conflict(new { message = result.Error }) : Ok(AccountDto.From(result.User));
     }
 
-    [HttpGet("/api/settings")]
-    public async Task<IActionResult> GetSettingsApi()
+    [HttpPost("/api/settings/password")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken cancellation)
     {
-        var payload = await BuildSettingsPayloadAsync(null);
-        return Ok(new { success = true, data = payload });
-    }
-
-    [HttpPut("/api/settings")]
-    public async Task<IActionResult> SaveSettingsApi([FromBody] SaveSettingsRequest request)
-    {
-        if (!ModelState.IsValid)
+        if (!ModelState.IsValid) return this.InvalidModel();
+        if (request.NewPassword == request.CurrentPassword)
         {
-            var error = ModelState.Values
-                .SelectMany(v => v.Errors)
-                .Select(e => e.ErrorMessage)
-                .FirstOrDefault() ?? "Invalid settings payload.";
-            return BadRequest(new { success = false, message = error });
+            return BadRequest(new { message = "New password must be different from your current password." });
         }
 
-        var cleanDisplayName = request.DisplayName?.Trim();
-        if (cleanDisplayName is not null && (cleanDisplayName.Length < 2 || cleanDisplayName.Length > 60))
-        {
-            return BadRequest(new { success = false, message = "Display name must be between 2 and 60 characters." });
-        }
+        var user = (await accounts.GetAsync(User.GetUserId(), cancellation))!;
+        var check = passwords.Check(user, request.CurrentPassword);
+        if (!check.Succeeded) return WrongPassword(check);
 
-        var cleanHandle = request.UsernameHandle?.Trim().TrimStart('@');
-        if (!string.IsNullOrWhiteSpace(cleanHandle) && !HandleRegex.IsMatch(cleanHandle))
-        {
-            return BadRequest(new
-            {
-                success = false,
-                message = "Username handle must be 3–30 characters using only letters, numbers, dots, underscores, or hyphens.",
-            });
-        }
-
-        var cleanEmail = request.Email?.Trim().ToLowerInvariant();
-        if (!string.IsNullOrWhiteSpace(cleanEmail) && !cleanEmail.Contains('@'))
-        {
-            return BadRequest(new { success = false, message = "Please provide a valid email address." });
-        }
-
-        // Validate computation weights total 100% if present
-        if (TryValidateComputationWeights(request.Settings, out var weightError) == false)
-        {
-            return BadRequest(new { success = false, message = weightError });
-        }
-
-        var settingsJson = request.Settings.GetRawText();
-
-        // Always persist into Session so preview mode stays seamless across page reloads
-        HttpContext.Session.SetString(SessionSettingsKey, settingsJson);
-        if (!string.IsNullOrWhiteSpace(cleanDisplayName))
-        {
-            HttpContext.Session.SetString("PreviewNickname", cleanDisplayName);
-        }
-        if (!string.IsNullOrWhiteSpace(cleanHandle))
-        {
-            HttpContext.Session.SetString(SessionHandleKey, cleanHandle);
-        }
-        if (!string.IsNullOrWhiteSpace(cleanEmail))
-        {
-            HttpContext.Session.SetString(SessionEmailKey, cleanEmail);
-        }
-
-        var persistedToMySql = false;
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (int.TryParse(userIdClaim, out var userId))
-        {
-            try
-            {
-                var dbConnected = await CanReachDatabaseFastAsync();
-                if (dbConnected)
-                {
-                    var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-                    if (user is not null)
-                    {
-                        if (!string.IsNullOrWhiteSpace(cleanEmail) && cleanEmail != user.Email)
-                        {
-                            var emailTaken = await _db.Users.AnyAsync(u => u.Email == cleanEmail && u.Id != userId);
-                            if (emailTaken)
-                            {
-                                return Conflict(new { success = false, message = "That email address is already registered to another Gradey account." });
-                            }
-                            user.Email = cleanEmail;
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(cleanDisplayName))
-                        {
-                            user.Nickname = cleanDisplayName;
-                        }
-
-                        user.UpdatedAt = DateTime.UtcNow;
-
-                        var existingSettings = await _db.UserSettings.FirstOrDefaultAsync(s => s.UserId == userId);
-                        if (existingSettings is null)
-                        {
-                            existingSettings = new UserSettings
-                            {
-                                UserId = userId,
-                                UsernameHandle = cleanHandle,
-                                SettingsJson = settingsJson,
-                                UpdatedAt = DateTime.UtcNow,
-                            };
-                            _db.UserSettings.Add(existingSettings);
-                        }
-                        else
-                        {
-                            if (!string.IsNullOrWhiteSpace(cleanHandle))
-                            {
-                                existingSettings.UsernameHandle = cleanHandle;
-                            }
-                            existingSettings.SettingsJson = settingsJson;
-                            existingSettings.UpdatedAt = DateTime.UtcNow;
-                        }
-
-                        await _db.SaveChangesAsync();
-                        await RefreshAuthCookieAsync(user);
-                        persistedToMySql = true;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not persist settings to MySQL; saved to session instead.");
-            }
-        }
-
-        return Ok(new
-        {
-            success = true,
-            persistedToMySql,
-            savedAt = DateTime.UtcNow,
-            message = persistedToMySql
-                ? "Settings saved to your Gradey account."
-                : "Settings saved for this session (Preview Mode).",
-        });
-    }
-
-    [HttpPost("/api/settings/change-password")]
-    public async Task<IActionResult> ChangePasswordApi([FromBody] ChangePasswordRequest request)
-    {
-        if (!ModelState.IsValid)
-        {
-            var error = ModelState.Values
-                .SelectMany(v => v.Errors)
-                .Select(e => e.ErrorMessage)
-                .FirstOrDefault() ?? "Please check your password fields.";
-            return BadRequest(new { success = false, message = error });
-        }
-
-        if (request.NewPassword != request.ConfirmPassword)
-        {
-            return BadRequest(new { success = false, message = "New password and confirmation do not match." });
-        }
-
-        if (request.CurrentPassword == request.NewPassword)
-        {
-            return BadRequest(new { success = false, message = "New password must be different from your current password." });
-        }
-
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (int.TryParse(userIdClaim, out var userId))
-        {
-            try
-            {
-                if (await CanReachDatabaseFastAsync())
-                {
-                    var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-                    if (user is null)
-                    {
-                        return NotFound(new { success = false, message = "Account not found." });
-                    }
-
-                    // Shares the same per-account counter as login, so this form can't be used to guess either.
-                    var userKey = $"user:{user.Id}";
-                    var gate = _limiter.Check(userKey);
-                    if (gate.IsLocked)
-                    {
-                        return this.TooManyAttempts(gate);
-                    }
-
-                    var verify = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword);
-                    if (verify == PasswordVerificationResult.Failed)
-                    {
-                        var after = _limiter.RegisterFailure(userKey);
-                        if (after.IsLocked)
-                        {
-                            return this.TooManyAttempts(after);
-                        }
-
-                        return BadRequest(new { success = false, attemptsRemaining = after.AttemptsRemaining, message = "Current password is incorrect." });
-                    }
-
-                    _limiter.Reset(userKey);
-
-                    user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
-                    user.UpdatedAt = DateTime.UtcNow;
-                    await _db.SaveChangesAsync();
-
-                    return Ok(new
-                    {
-                        success = true,
-                        persistedToMySql = true,
-                        message = "Your password has been updated.",
-                    });
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not update password in MySQL.");
-                return StatusCode(503, new { success = false, message = "Database unavailable. Please start MySQL to update your password." });
-            }
-        }
-
-        return Ok(new
-        {
-            success = true,
-            persistedToMySql = false,
-            message = "Password updated in Preview Mode (sign in with MySQL running to persist permanently).",
-        });
-    }
-
-    [HttpPost("/api/settings/sessions/revoke")]
-    public IActionResult RevokeSessionApi([FromBody] RevokeSessionRequest? request)
-    {
-        var revokedRaw = HttpContext.Session.GetString(SessionRevokedKey) ?? string.Empty;
-        var revoked = revokedRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
-
-        if (string.IsNullOrWhiteSpace(request?.SessionId) || request.SessionId == "all-others")
-        {
-            revoked.Add("mobile-safari");
-            revoked.Add("campus-lab");
-        }
-        else if (request.SessionId != "current")
-        {
-            revoked.Add(request.SessionId);
-        }
-
-        HttpContext.Session.SetString(SessionRevokedKey, string.Join(',', revoked));
-
-        return Ok(new
-        {
-            success = true,
-            sessions = BuildActiveSessions(revoked),
-            message = string.IsNullOrWhiteSpace(request?.SessionId) || request.SessionId == "all-others"
-                ? "Signed out of all other active sessions."
-                : "Session signed out.",
-        });
-    }
-
-    [HttpGet("/api/settings/export/csv")]
-    public async Task<IActionResult> ExportCsvApi()
-    {
-        var payload = await BuildSettingsPayloadAsync(null);
-        var sb = new StringBuilder();
-        sb.AppendLine("Gradey Academic & Activity Export");
-        sb.AppendLine($"Exported At (UTC),{DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}");
-        sb.AppendLine($"Student Name,\"{EscapeCsv(payload.Profile.DisplayName)}\"");
-        sb.AppendLine($"Username Handle,\"@{EscapeCsv(payload.Profile.UsernameHandle)}\"");
-        sb.AppendLine($"Email,\"{EscapeCsv(payload.Profile.Email)}\"");
-        sb.AppendLine($"Character Class,\"{EscapeCsv(payload.CharacterClass.Name)}\"");
-        sb.AppendLine($"Level,{payload.Profile.Level}");
-        sb.AppendLine($"XP,{payload.Profile.Xp}");
-        sb.AppendLine($"Overall Grade,{payload.Profile.OverallGrade:F2}");
-        sb.AppendLine();
-        sb.AppendLine("Subject Grades & Targets");
-        sb.AppendLine("Subject,Current Grade,Target Grade,Next Milestone,Status");
-        foreach (var s in payload.Subjects)
-        {
-            sb.AppendLine($"\"{EscapeCsv(s.Name)}\",{s.CurrentGrade:F2},{s.TargetGrade:F2},\"{EscapeCsv(s.NextMilestone)}\",\"{EscapeCsv(s.Status)}\"");
-        }
-        sb.AppendLine();
-        sb.AppendLine("Recent Activity Log");
-        sb.AppendLine("Date,Activity,Subject,XP Earned");
-        foreach (var log in payload.ActivityLogs)
-        {
-            sb.AppendLine($"\"{EscapeCsv(log.Date)}\",\"{EscapeCsv(log.Activity)}\",\"{EscapeCsv(log.Subject)}\",+{log.XpEarned} XP");
-        }
-
-        var bytes = Encoding.UTF8.GetBytes(sb.ToString());
-        var fileName = $"gradey-semester-export-{DateTime.UtcNow:yyyy-MM-dd}.csv";
-        return File(bytes, "text/csv; charset=utf-8", fileName);
-    }
-
-    [HttpPost("/api/settings/reset-semester")]
-    public async Task<IActionResult> ResetSemesterApi([FromBody] ResetSemesterRequest request)
-    {
-        if (!string.Equals(request.ConfirmationText?.Trim(), "RESET", StringComparison.OrdinalIgnoreCase))
-        {
-            return BadRequest(new { success = false, message = "Type RESET to confirm wiping semester academic progress." });
-        }
-
-        HttpContext.Session.SetString(SessionSemesterResetKey, DateTime.UtcNow.ToString("O"));
-
-        var persistedToMySql = false;
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (int.TryParse(userIdClaim, out var userId))
-        {
-            try
-            {
-                if (await CanReachDatabaseFastAsync())
-                {
-                    var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-                    if (user is not null)
-                    {
-                        // Wipe academic progress for the new term while preserving account, XP, level, and character class!
-                        user.OverallGrade = 0.00m;
-                        user.UpdatedAt = DateTime.UtcNow;
-                        await _db.SaveChangesAsync();
-                        persistedToMySql = true;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not reset semester in MySQL; applied in session.");
-            }
-        }
-
-        return Ok(new
-        {
-            success = true,
-            persistedToMySql,
-            overallGrade = 0.00m,
-            semester = string.IsNullOrWhiteSpace(request.NewSemester) ? "1st Semester" : request.NewSemester.Trim(),
-            schoolYearStart = string.IsNullOrWhiteSpace(request.SchoolYearStart) ? "2026" : request.SchoolYearStart.Trim(),
-            schoolYearEnd = string.IsNullOrWhiteSpace(request.SchoolYearEnd) ? "2027" : request.SchoolYearEnd.Trim(),
-            message = "Semester academic progress has been reset. Your account, character class, XP, and level remain intact.",
-        });
+        // Whoever else knew the old password should not stay signed in.
+        await accounts.ChangePasswordAsync(user, request.NewPassword, cancellation);
+        await sessions.EndOthersAsync(user.Id, User.GetSessionId(), cancellation);
+        return Ok(new { changed = true });
     }
 
     [HttpDelete("/api/settings/account")]
-    public async Task<IActionResult> DeleteAccountApi([FromBody] DeleteAccountRequest request)
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteAccount([FromBody] DeleteAccountRequest request, CancellationToken cancellation)
     {
-        if (!string.Equals(request.ConfirmationText?.Trim(), "DELETE", StringComparison.OrdinalIgnoreCase))
-        {
-            return BadRequest(new { success = false, message = "Type DELETE to confirm permanent account deletion." });
-        }
+        if (!ModelState.IsValid) return this.InvalidModel();
 
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (int.TryParse(userIdClaim, out var userId))
-        {
-            try
-            {
-                if (await CanReachDatabaseFastAsync())
-                {
-                    var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId);
-                    if (user is not null)
-                    {
-                        if (string.IsNullOrWhiteSpace(request.Password))
-                        {
-                            return BadRequest(new { success = false, message = "Enter your current password to permanently delete your account." });
-                        }
+        var user = (await accounts.GetAsync(User.GetUserId(), cancellation))!;
+        var check = passwords.Check(user, request.Password);
+        if (!check.Succeeded) return WrongPassword(check);
 
-                        var userKey = $"user:{user.Id}";
-                        var gate = _limiter.Check(userKey);
-                        if (gate.IsLocked)
-                        {
-                            return this.TooManyAttempts(gate);
-                        }
-
-                        var verify = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
-                        if (verify == PasswordVerificationResult.Failed)
-                        {
-                            var after = _limiter.RegisterFailure(userKey);
-                            if (after.IsLocked)
-                            {
-                                return this.TooManyAttempts(after);
-                            }
-
-                            return BadRequest(new { success = false, attemptsRemaining = after.AttemptsRemaining, message = "Incorrect password. Account was not deleted." });
-                        }
-
-                        _limiter.Reset(userKey);
-                        _db.Users.Remove(user);
-                        await _db.SaveChangesAsync();
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Error deleting account from MySQL.");
-                return StatusCode(503, new { success = false, message = "Database error while deleting account." });
-            }
-        }
-
-        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        HttpContext.Session.Clear();
-
-        return Ok(new
-        {
-            success = true,
-            redirectUrl = "/",
-            message = "Your Gradey account has been permanently deleted.",
-        });
+        await accounts.DeleteAsync(user.Id, cancellation);
+        return Ok(new { csrfToken = await signIn.SignOutAsync(HttpContext) });
     }
 
-    private async Task<SettingsPagePayload> BuildSettingsPayloadAsync(string? requestedTab)
+    // ---------- Active sessions ----------
+
+    [HttpGet("/api/settings/sessions")]
+    public async Task<IActionResult> Sessions(CancellationToken cancellation)
     {
-        var email = HttpContext.Session.GetString(SessionEmailKey)
-            ?? User.FindFirstValue(ClaimTypes.Email)
-            ?? "student@gradey.edu";
-        var nickname = HttpContext.Session.GetString("PreviewNickname")
-            ?? User.FindFirstValue("nickname")
-            ?? "Adventurer";
-        var classSlug = HttpContext.Session.GetString("PreviewClassSlug");
-        var handle = HttpContext.Session.GetString(SessionHandleKey);
-        var savedSettingsJson = HttpContext.Session.GetString(SessionSettingsKey);
-        var semesterResetAt = HttpContext.Session.GetString(SessionSemesterResetKey);
-        var xp = 720;
-        var level = 7;
-        var overallGrade = string.IsNullOrEmpty(semesterResetAt) ? 89.20m : 0.00m;
-        var dbConnected = false;
-
-        CharacterClass? selectedClass = null;
-
-        try
-        {
-            dbConnected = await CanReachDatabaseFastAsync();
-            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (dbConnected && int.TryParse(userIdClaim, out var userId))
-            {
-                var user = await _db.Users
-                    .Include(u => u.CharacterClass)
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(u => u.Id == userId);
-
-                if (user is not null)
-                {
-                    email = user.Email;
-                    nickname = string.IsNullOrWhiteSpace(user.Nickname) ? nickname : user.Nickname;
-                    selectedClass = user.CharacterClass;
-                    classSlug = user.CharacterClass?.Slug ?? classSlug;
-                    xp = user.Xp;
-                    level = user.Level;
-                    overallGrade = user.OverallGrade;
-
-                    var dbSettings = await _db.UserSettings
-                        .AsNoTracking()
-                        .FirstOrDefaultAsync(s => s.UserId == userId);
-
-                    if (dbSettings is not null)
-                    {
-                        handle = string.IsNullOrWhiteSpace(dbSettings.UsernameHandle) ? handle : dbSettings.UsernameHandle;
-                        savedSettingsJson = dbSettings.SettingsJson;
-                    }
-                }
-            }
-        }
-        catch
-        {
-            dbConnected = false;
-        }
-
-        selectedClass ??= GradeyDbContext.DefaultClasses.FirstOrDefault(c => c.Slug == classSlug)
-            ?? GradeyDbContext.DefaultClasses[0];
-
-        if (string.IsNullOrWhiteSpace(handle))
-        {
-            var baseHandle = Regex.Replace(nickname.ToLowerInvariant(), "[^a-z0-9]", "");
-            handle = string.IsNullOrWhiteSpace(baseHandle) ? "gradey_hero" : $"{baseHandle}_07";
-        }
-
-        JsonElement? parsedSettings = null;
-        if (!string.IsNullOrWhiteSpace(savedSettingsJson))
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(savedSettingsJson);
-                parsedSettings = doc.RootElement.Clone();
-            }
-            catch
-            {
-                parsedSettings = null;
-            }
-        }
-
-        var revokedRaw = HttpContext.Session.GetString(SessionRevokedKey) ?? string.Empty;
-        var revoked = revokedRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
-
-        var isReset = !string.IsNullOrEmpty(semesterResetAt) || overallGrade == 0m;
-
-        var subjects = new List<SubjectSummary>
-        {
-            new("app-dev", "Application Development", isReset ? 0m : 91.5m, 92.0m, "Sprint 3 API Demo", isReset ? "New Term" : "On Track"),
-            new("dsa", "Data Structures & Algorithms", isReset ? 0m : 84.0m, 88.0m, "Binary Trees Quiz", isReset ? "New Term" : "Needs Focus"),
-            new("dbms", "Database Management", isReset ? 0m : 90.2m, 90.0m, "Normalization Lab", isReset ? "New Term" : "On Track"),
-            new("discrete-math", "Discrete Mathematics", isReset ? 0m : 81.4m, 86.0m, "Graph Theory Exam", isReset ? "New Term" : "Priority"),
-            new("cell-bio", "Cell Biology", isReset ? 0m : 89.2m, 90.0m, "Cell Structure Quiz", isReset ? "New Term" : "On Track"),
-        };
-
-        var activityLogs = isReset
-            ? new List<ActivityLogEntry>()
-            : new List<ActivityLogEntry>
-            {
-                new(DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd"), "Completed 25m Pomodoro Focus Session", "Discrete Mathematics", 40),
-                new(DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd"), "Recorded Lab Score (94/100)", "Application Development", 60),
-                new(DateTime.UtcNow.AddDays(-2).ToString("yyyy-MM-dd"), "Completed Daily Quest: Review Lecture Notes", "Data Structures & Algorithms", 50),
-                new(DateTime.UtcNow.AddDays(-3).ToString("yyyy-MM-dd"), "Unlocked Achievement: 7-Day Study Streak", "General", 100),
-            };
-
-        return new SettingsPagePayload
-        {
-            DbConnected = dbConnected,
-            IsAuthenticated = User.Identity?.IsAuthenticated ?? false,
-            InitialTab = NormalizeTab(requestedTab),
-            Profile = new ProfileSummary
-            {
-                DisplayName = nickname,
-                UsernameHandle = handle,
-                Email = email,
-                Xp = xp,
-                Level = level,
-                OverallGrade = overallGrade,
-                StreakDays = 7,
-            },
-            CharacterClass = new CharacterClassSummary
-            {
-                Slug = selectedClass.Slug,
-                Name = selectedClass.Name,
-                Tagline = selectedClass.Tagline,
-                IconPath = selectedClass.IconPath,
-                AccentColor = selectedClass.AccentColor,
-            },
-            SavedSettings = parsedSettings,
-            ActiveSessions = BuildActiveSessions(revoked),
-            Subjects = subjects,
-            ActivityLogs = activityLogs,
-            Urls = new SettingsUrls
-            {
-                Home = "/",
-                Dashboard = "/Dashboard",
-                Login = "/Auth/Login",
-                ClassSelection = "/ClassSelection",
-                Settings = "/Settings",
-                SaveSettingsApi = "/api/settings",
-                ChangePasswordApi = "/api/settings/change-password",
-                RevokeSessionApi = "/api/settings/sessions/revoke",
-                ExportCsvApi = "/api/settings/export/csv",
-                ResetSemesterApi = "/api/settings/reset-semester",
-                DeleteAccountApi = "/api/settings/account",
-                LogoutApi = "/api/auth/logout",
-            },
-        };
+        var current = User.GetSessionId();
+        var list = await sessions.ListAsync(User.GetUserId(), cancellation);
+        return Ok(list.Select(s => new SessionDto(s.Id, s.Device, s.IpAddress, s.CreatedAt, s.LastSeenAt, s.Id == current))
+            .OrderByDescending(s => s.IsCurrent));
     }
 
-    private List<ActiveSessionInfo> BuildActiveSessions(HashSet<string> revoked)
+    [HttpDelete("/api/settings/sessions/{id:guid}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EndSession(Guid id, CancellationToken cancellation)
     {
-        var ua = Request.Headers.UserAgent.ToString();
-        var browser = ua.Contains("Firefox") ? "Firefox"
-            : ua.Contains("Edg") ? "Microsoft Edge"
-            : ua.Contains("Chrome") ? "Chrome"
-            : ua.Contains("Safari") ? "Safari"
-            : "Web Browser";
-        var os = ua.Contains("Windows") ? "Windows"
-            : ua.Contains("Mac OS") ? "macOS"
-            : ua.Contains("Linux") ? "Linux"
-            : "Desktop";
-
-        var list = new List<ActiveSessionInfo>
-        {
-            new("current", $"{browser} on {os}", "Current session", "Active now", true),
-        };
-
-        if (!revoked.Contains("mobile-safari"))
-        {
-            list.Add(new("mobile-safari", "Gradey Mobile Web · Safari on iOS", "Manila, PH", "Last active 2 hours ago", false));
-        }
-        if (!revoked.Contains("campus-lab"))
-        {
-            list.Add(new("campus-lab", "Chrome on Windows · Campus Library", "Quezon City, PH", "Last active yesterday", false));
-        }
-
-        return list;
+        await sessions.EndAsync(User.GetUserId(), id, cancellation);
+        return await Sessions(cancellation);
     }
 
-    private static string NormalizeTab(string? tab)
+    [HttpDelete("/api/settings/sessions")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> EndOtherSessions(CancellationToken cancellation)
     {
-        return tab?.Trim().ToLowerInvariant() switch
-        {
-            "my-account" or "account" => "my-account",
-            "general" => "general",
-            "academic" or "academic-preferences" => "academic-preferences",
-            "pomodoro" or "pomodoro-timer" => "pomodoro-timer",
-            "daily-quests" or "daily-quests-xp" or "quests" => "daily-quests-xp",
-            "cosmetics" or "cosmetics-effects" or "visual-effects" => "cosmetics-effects",
-            _ => "general",
-        };
+        await sessions.EndOthersAsync(User.GetUserId(), User.GetSessionId(), cancellation);
+        return await Sessions(cancellation);
     }
 
-    private static bool TryValidateComputationWeights(JsonElement settings, out string error)
+    // ---------- Export ----------
+
+    [HttpGet("/api/settings/export/csv")]
+    public async Task<IActionResult> ExportCsv(CancellationToken cancellation)
     {
-        error = string.Empty;
-        if (!settings.TryGetProperty("academic", out var academic)) return true;
-        if (!academic.TryGetProperty("weightsBySubject", out var weightsBySubject)) return true;
-        if (weightsBySubject.ValueKind != JsonValueKind.Object) return true;
+        var user = (await accounts.GetAsync(User.GetUserId(), cancellation))!;
+        var csv = await export.BuildAsync(user.Id, cancellation);
 
-        foreach (var subjectProp in weightsBySubject.EnumerateObject())
-        {
-            if (subjectProp.Value.ValueKind != JsonValueKind.Array) continue;
-            decimal sum = 0;
-            foreach (var item in subjectProp.Value.EnumerateArray())
-            {
-                if (item.TryGetProperty("weight", out var weightEl) && weightEl.TryGetDecimal(out var w))
-                {
-                    if (w < 0 || w > 100)
-                    {
-                        error = $"Category weight in \"{subjectProp.Name}\" must be between 0% and 100%.";
-                        return false;
-                    }
-                    sum += w;
-                }
-            }
-
-            if (Math.Round(sum, 2) != 100m)
-            {
-                error = $"Computation Weight for \"{subjectProp.Name}\" currently totals {sum:0.##}%. Total Percentage must be exactly 100%.";
-                return false;
-            }
-        }
-
-        return true;
+        // Excel needs the byte order mark to read dashes and accents.
+        byte[] file = [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(csv)];
+        return File(file, "text/csv; charset=utf-8", $"gradey-{user.Username}-{time.GetUtcNow():yyyy-MM-dd}.csv");
     }
 
-    private async Task RefreshAuthCookieAsync(User user)
-    {
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new(ClaimTypes.Email, user.Email),
-        };
-
-        if (!string.IsNullOrWhiteSpace(user.Nickname))
-        {
-            claims.Add(new Claim("nickname", user.Nickname));
-        }
-
-        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-        await HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(identity),
-            new AuthenticationProperties { IsPersistent = true });
-    }
-
-    private async Task<bool> CanReachDatabaseFastAsync()
-    {
-        try
-        {
-            var connStr = _db.Database.GetConnectionString();
-            if (string.IsNullOrWhiteSpace(connStr)) return false;
-
-            var csb = new MySqlConnectionStringBuilder(connStr);
-            var host = string.IsNullOrWhiteSpace(csb.Server) ? "localhost" : csb.Server;
-            var port = (int)(csb.Port == 0 ? 3306 : csb.Port);
-
-            using var tcp = new TcpClient();
-            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(350));
-            await tcp.ConnectAsync(host, port, cts.Token);
-            return await _db.Database.CanConnectAsync();
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static string EscapeCsv(string? value)
-    {
-        return (value ?? string.Empty).Replace("\"", "\"\"");
-    }
-
-    private sealed class SettingsPagePayload
-    {
-        public bool DbConnected { get; set; }
-        public bool IsAuthenticated { get; set; }
-        public string InitialTab { get; set; } = "general";
-        public ProfileSummary Profile { get; set; } = new();
-        public CharacterClassSummary CharacterClass { get; set; } = new();
-        public JsonElement? SavedSettings { get; set; }
-        public List<ActiveSessionInfo> ActiveSessions { get; set; } = [];
-        public List<SubjectSummary> Subjects { get; set; } = [];
-        public List<ActivityLogEntry> ActivityLogs { get; set; } = [];
-        public SettingsUrls Urls { get; set; } = new();
-    }
-
-    private sealed class ProfileSummary
-    {
-        public string DisplayName { get; set; } = "Adventurer";
-        public string UsernameHandle { get; set; } = "adventurer_07";
-        public string Email { get; set; } = "student@gradey.edu";
-        public int Xp { get; set; }
-        public int Level { get; set; }
-        public decimal OverallGrade { get; set; }
-        public int StreakDays { get; set; }
-    }
-
-    private sealed class CharacterClassSummary
-    {
-        public string Slug { get; set; } = "fighter";
-        public string Name { get; set; } = "Fighter";
-        public string Tagline { get; set; } = string.Empty;
-        public string IconPath { get; set; } = "/images/classes/fighter.png";
-        public string AccentColor { get; set; } = "#E11D48";
-    }
-
-    private sealed record ActiveSessionInfo(string Id, string Device, string Location, string LastActive, bool IsCurrent);
-    private sealed record SubjectSummary(string Id, string Name, decimal CurrentGrade, decimal TargetGrade, string NextMilestone, string Status);
-    private sealed record ActivityLogEntry(string Date, string Activity, string Subject, int XpEarned);
-
-    private sealed class SettingsUrls
-    {
-        public string Home { get; set; } = "/";
-        public string Dashboard { get; set; } = "/Dashboard";
-        public string Login { get; set; } = "/Auth/Login";
-        public string ClassSelection { get; set; } = "/ClassSelection";
-        public string Settings { get; set; } = "/Settings";
-        public string SaveSettingsApi { get; set; } = "/api/settings";
-        public string ChangePasswordApi { get; set; } = "/api/settings/change-password";
-        public string RevokeSessionApi { get; set; } = "/api/settings/sessions/revoke";
-        public string ExportCsvApi { get; set; } = "/api/settings/export/csv";
-        public string ResetSemesterApi { get; set; } = "/api/settings/reset-semester";
-        public string DeleteAccountApi { get; set; } = "/api/settings/account";
-        public string LogoutApi { get; set; } = "/api/auth/logout";
-    }
+    private IActionResult WrongPassword(PasswordCheck check) => check.Attempts.IsLocked
+        ? this.TooManyAttempts(check.Attempts)
+        : BadRequest(new { message = "Incorrect password.", attemptsRemaining = check.Attempts.AttemptsRemaining });
 }

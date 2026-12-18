@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import AchievementNotice from './components/AchievementNotice'
 import CloudCurtain, { CLOUD_MS } from './components/CloudCurtain'
 import LoadingScreen from './components/LoadingScreen'
 import LogoutModal from './components/LogoutModal'
 import Nav from './components/Nav'
-import { NoticeToast, Toast } from './components/ui'
-import { achievements } from './lib/game'
+import { Toast } from './components/ui'
 import { AppProvider, LOADING_MS, useApp } from './lib/AppContext'
+import { tr } from './lib/i18n'
 import { PomodoroProvider, usePomodoro } from './lib/PomodoroContext'
 import type { MvcBootstrap, Page } from './lib/types'
 import TimerModal from './modals/TimerModal'
@@ -54,35 +55,20 @@ function StandaloneLoading({ bootstrap }: { bootstrap: MvcBootstrap }) {
 }
 
 function Shell() {
-  const { account, data, allData, archive, selectSemester, page, go, signOut, toastMsg, loading, sessionExpired, reauthenticate, update } = useApp()
+  const { account, data, archive, selectSemester, page, go, signOut, toastMsg, loading, sessionExpired, reauthenticate } = useApp()
   const pomo = usePomodoro()
-  const [achNotice, setAchNotice] = useState<string | null>(null)
   const [curtain, setCurtain] = useState(false)
   const [logout, setLogout] = useState(false)
   const busy = useRef(false)
   const clouds = data?.settings.cloudTransitions ?? true
 
-  // pending achievement notice (global, bottom-right)
-  useEffect(() => {
-    if (!allData || achNotice) return
-    const next = achievements(allData).find((a) => a.earned && !a.claimed && !(allData.seenAchievementUnlocks ?? []).includes(a.id))
-    if (next) setAchNotice(next.id)
-  }, [allData, achNotice])
-
-  // Dismiss the notice if the achievement was claimed or seen elsewhere.
-  useEffect(() => {
-    if (!allData || !achNotice) return
-    const a = achievements(allData).find((x) => x.id === achNotice)
-    if (!a || a.claimed || (allData.seenAchievementUnlocks ?? []).includes(a.id)) setAchNotice(null)
-  }, [allData, achNotice])
-
   const withClouds = useCallback(
     (mid: () => void, after?: () => void) => {
-      if (busy.current) return
+      if (busy.current) return false
       if (!clouds) {
         mid()
         after?.()
-        return
+        return true
       }
       busy.current = true
       setCurtain(true)
@@ -96,6 +82,7 @@ function Shell() {
           }, CLOUD_MS)
         }, HOLD_MS)
       }, CLOUD_MS)
+      return true
     },
     [clouds],
   )
@@ -153,9 +140,9 @@ function Shell() {
         <Nav onNavigate={navigate} onLogout={() => setLogout(true)} />
         {archive && (
           <div className="archive-bar">
-            <span>Archived: {archive.label}</span>
+            <span>{tr('Archived: {semester}', { semester: archive.label })}</span>
             <button type="button" className="btn btn-link p-0" onClick={() => selectSemester(null)}>
-              Back to current semester
+              {tr('Back to current semester')}
             </button>
           </div>
         )}
@@ -186,32 +173,21 @@ function Shell() {
           style={{ zIndex: 1090, maxWidth: 420 }}
         >
           <p className="small fw-semibold mb-3">
-            Your login expired. Your latest changes are saved on this device only — sign in again to sync them.
+            {tr('Your login expired. Your latest changes are saved on this device only — sign in again to sync them.')}
           </p>
           <button
             type="button"
             onClick={reauthenticate}
             className="btn btn-dark btn-sm"
           >
-            Sign in again
+            {tr('Sign in again')}
           </button>
         </div>
       )}
       {account && data && <TimerModal />}
+      {data?.profile.classId && page !== 'landing' && <AchievementNotice />}
       <CloudCurtain closed={curtain} />
       {loading && <LoadingScreen duration={LOADING_MS} leaving={loading === 'leaving'} />}
-      {achNotice && data && (() => {
-        const a = achievements(data).find((x) => x.id === achNotice)
-        if (!a || a.claimed || (data.seenAchievementUnlocks ?? []).includes(a.id)) return null
-        return (
-          <NoticeToast
-            title="Achievement completed!"
-            body={`${a.name} is ready to claim.`}
-            onClick={() => { update((d) => { const l = d.seenAchievementUnlocks ?? (d.seenAchievementUnlocks = []); if (!l.includes(a.id)) l.push(a.id) }); setAchNotice(null); go('achievements') }}
-            onClose={() => { update((d) => { const l = d.seenAchievementUnlocks ?? (d.seenAchievementUnlocks = []); if (!l.includes(a.id)) l.push(a.id) }); setAchNotice(null) }}
-          />
-        )
-      })()}
       <Toast msg={toastMsg} />
     </>
   )

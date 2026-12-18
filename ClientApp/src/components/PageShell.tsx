@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { tr } from '../lib/i18n'
 import { STAGE_NAMES, type Level } from '../data/levels'
 
 export default function PageShell({
@@ -21,14 +22,14 @@ export default function PageShell({
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M15 18l-6-6 6-6" />
           </svg>
-          Back to Journey Map
+          {tr('Back to Journey Map')}
         </button>
 
         <section className="card card-accent overflow-hidden">
           <header className="card-header d-flex flex-wrap align-items-start justify-content-between gap-3 bg-primary-subtle">
             <div className="level-page-heading">
               <div className="eyebrow d-flex flex-wrap gap-2">
-                <span>Stage · {STAGE_NAMES[level.stage]}</span>
+                <span>{tr('Stage · {stage}', { stage: tr(STAGE_NAMES[level.stage]) })}</span>
                 {subjectLabel && (
                   <>
                     <span>·</span>
@@ -41,7 +42,7 @@ export default function PageShell({
               <p className="mt-1 text-body-secondary">{level.task}</p>
               {topic && (
                 <p className="badge text-wrap text-start mt-2 border bg-body-tertiary text-body-secondary">
-                  Target Topic: <span className="text-body">{topic}</span>
+                  {tr('Target Topic:')} <span className="text-body">{topic}</span>
                 </p>
               )}
             </div>

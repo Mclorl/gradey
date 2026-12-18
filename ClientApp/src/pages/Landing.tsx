@@ -1,5 +1,7 @@
 import { AmberLayers, ProgressGlance, Stage, Wordmark, XpChip } from '../components/AmberBackdrop'
+import LanguageSwitch from '../components/LanguageSwitch'
 import { useApp } from '../lib/AppContext'
+import { tr } from '../lib/i18n'
 
 export default function Landing() {
   const { go, account, data } = useApp()
@@ -21,21 +23,22 @@ export default function Landing() {
         </div>
 
         <nav className="d-flex flex-shrink-0 align-items-center gap-2">
+          {!account && <LanguageSwitch />}
           {account && data ? (
             <button
               type="button"
               onClick={() => go(data.profile.classId ? data.settings.startupPage : 'class')}
               className="btn btn-dark btn-lg"
             >
-              Open Gradey →
+              {tr('Open Gradey →')}
             </button>
           ) : (
             <>
               <button type="button" onClick={() => toAuth('signin')} className="btn btn-outline-dark btn-lg">
-                Sign in
+                {tr('Sign in')}
               </button>
               <button type="button" onClick={() => toAuth('signup')} className="btn btn-primary btn-lg">
-                Sign up
+                {tr('Sign up')}
               </button>
             </>
           )}
@@ -110,12 +113,12 @@ export default function Landing() {
         {/* Hero Copy */}
         <section className="landing-hero anim-stagger text-center">
           <h1>
-            Make every grade
+            {tr('Make every grade')}
             <br />
-            feel like <span className="text-light">progress.</span>
+            {tr('feel like')} <span className="text-light">{tr('progress.')}</span>
           </h1>
           <p className="landing-lead mx-auto mt-4">
-            Gradey turns assignments, self-paced study journeys, and daily focus wins into a clear path forward—so you always know what to do next.
+            {tr('Gradey turns assignments, self-paced study journeys, and daily focus wins into a clear path forward—so you always know what to do next.')}
           </p>
           <div className="d-flex flex-wrap align-items-center justify-content-center gap-3 mt-4 pt-2">
             <button
@@ -123,11 +126,11 @@ export default function Landing() {
               onClick={() => (account && data ? go(data.profile.classId ? data.settings.startupPage : 'class') : toAuth('signup'))}
               className="btn btn-dark btn-lg shadow px-4 py-3"
             >
-              Start Leveling UP!
+              {tr('Start Leveling UP!')}
             </button>
             {!account && (
               <button type="button" onClick={() => toAuth('signin')} className="btn btn-light btn-lg px-4 py-3">
-                I already have an account
+                {tr('I already have an account')}
               </button>
             )}
           </div>

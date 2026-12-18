@@ -1,3 +1,5 @@
+import type { Text } from '../lib/i18n'
+
 export type Stage = 'forest' | 'ocean' | 'desert' | 'castle'
 export type LevelStatus = 'completed' | 'available' | 'locked'
 
@@ -76,7 +78,7 @@ export const LEVELS: Level[] = [
 
 export interface StageLabel {
   stage: Stage
-  text: string
+  text: Text
   x: number
   y: number
   w: number
@@ -84,13 +86,13 @@ export interface StageLabel {
 }
 
 export const STAGE_LABELS: StageLabel[] = [
-  { stage: 'castle', text: ' CASTLE', x: 438, y: 1159.93, w: 182, textLeft: 33.72 },
+  { stage: 'castle', text: 'CASTLE', x: 438, y: 1159.93, w: 182, textLeft: 33.72 },
   { stage: 'desert', text: 'DESERT', x: 70, y: 2369.93, w: 143, textLeft: 19 },
-  { stage: 'ocean', text: ' OCEAN', x: 975, y: 3739.93, w: 127, textLeft: 19 },
+  { stage: 'ocean', text: 'OCEAN', x: 975, y: 3739.93, w: 127, textLeft: 19 },
   { stage: 'forest', text: 'FOREST', x: 70, y: 5109.93, w: 148, textLeft: 19 },
 ]
 
-export const STAGE_NAMES: Record<Stage, string> = {
+export const STAGE_NAMES: Record<Stage, Text> = {
   forest: 'Forest',
   ocean: 'Ocean',
   desert: 'Desert',

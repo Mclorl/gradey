@@ -1,48 +1,71 @@
 using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
 
 namespace Gradey.Models;
 
-[Table("users")]
 public class User
 {
-    [Key]
-    [Column("id")]
     public int Id { get; set; }
 
     [Required]
     [EmailAddress]
     [MaxLength(180)]
-    [Column("email")]
     public string Email { get; set; } = string.Empty;
 
     [Required]
+    [MaxLength(20)]
+    public string Username { get; set; } = string.Empty;
+
+    [Required]
     [MaxLength(255)]
-    [Column("password_hash")]
     public string PasswordHash { get; set; } = string.Empty;
 
+    [Required]
     [MaxLength(60)]
-    [Column("nickname")]
-    public string? Nickname { get; set; }
+    public string DisplayName { get; set; } = string.Empty;
 
-    [Column("character_class_id")]
+    [MaxLength(300)]
+    public string Bio { get; set; } = string.Empty;
+
+    [Required]
+    [MaxLength(20)]
+    public string CoverTheme { get; set; } = "meadow";
+
+    public int AvatarHair { get; set; }
+    public int AvatarClothes { get; set; }
+    public int AvatarBody { get; set; }
+
+    /// <summary>Unlocked costumes the student was already shown, such as "hair:4".</summary>
+    public List<string> SeenCosmetics { get; set; } = [];
+
     public int? CharacterClassId { get; set; }
-
-    [ForeignKey(nameof(CharacterClassId))]
     public CharacterClass? CharacterClass { get; set; }
 
-    [Column("xp")]
-    public int Xp { get; set; } = 0;
+    public int Xp { get; set; }
+    public int Level { get; set; }
 
-    [Column("level")]
-    public int Level { get; set; } = 1;
+    /// <summary>Average of the current semester, or null while nothing is graded.</summary>
+    [Precision(5, 2)]
+    public decimal? OverallGrade { get; set; }
 
-    [Column("overall_grade", TypeName = "decimal(5,2)")]
-    public decimal OverallGrade { get; set; } = 89.20m;
+    public DateTime CreatedAt { get; set; }
+    public DateTime LastActiveAt { get; set; }
 
-    [Column("created_at")]
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>When the student's browser made the newest change that is saved here.</summary>
+    public DateTime? ProgressSavedAt { get; set; }
 
-    [Column("updated_at")]
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Changes on every save, so two saves at the same time can't overwrite each other unnoticed.</summary>
+    [ConcurrencyCheck]
+    public Guid Version { get; set; } = Guid.NewGuid();
+
+    public UserSettings? Settings { get; set; }
+    public ICollection<UserSession> Sessions { get; set; } = new List<UserSession>();
+    public ICollection<Semester> Semesters { get; set; } = new List<Semester>();
+    public ICollection<TodoTask> Tasks { get; set; } = new List<TodoTask>();
+    public ICollection<JourneyTrack> Tracks { get; set; } = new List<JourneyTrack>();
+    public ICollection<ExpEntry> ExpEntries { get; set; } = new List<ExpEntry>();
+    public ICollection<ActivityEntry> Activities { get; set; } = new List<ActivityEntry>();
+    public ICollection<StudyDay> StudyDays { get; set; } = new List<StudyDay>();
+    public ICollection<QuestCompletion> QuestCompletions { get; set; } = new List<QuestCompletion>();
+    public ICollection<UserAchievement> Achievements { get; set; } = new List<UserAchievement>();
 }

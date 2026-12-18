@@ -3,46 +3,36 @@ import { AmberLayers, Stage, Wordmark } from '../components/AmberBackdrop'
 import { ClassIcon } from '../components/ClassArt'
 import { log, useUser } from '../lib/AppContext'
 import { CLASSES } from '../lib/game'
+import { tr } from '../lib/i18n'
 import type { ClassId } from '../lib/types'
 
 const ORDER: ClassId[] = ['fighter', 'mage', 'necromancer', 'archer', 'rogue', 'paladin']
 
+/** Starter outfits, made of costumes that are unlocked from the start. */
 const AVATAR_PRESET: Record<ClassId, { hair: number; clothes: number; body: number }> = {
-  fighter: { hair: 1, clothes: 4, body: 1 },
+  fighter: { hair: 1, clothes: 3, body: 1 },
   mage: { hair: 3, clothes: 1, body: 0 },
-  necromancer: { hair: 4, clothes: 2, body: 4 },
+  necromancer: { hair: 0, clothes: 2, body: 1 },
   archer: { hair: 2, clothes: 0, body: 2 },
   rogue: { hair: 1, clothes: 2, body: 1 },
-  paladin: { hair: 0, clothes: 4, body: 3 },
+  paladin: { hair: 2, clothes: 0, body: 0 },
 }
 
 export default function ClassSelect() {
   const { data, account, update, go } = useUser()
   const [pick, setPick] = useState<ClassId | null>(data.profile.classId)
   const [nick, setNick] = useState(data.profile.displayName === account.username ? '' : data.profile.displayName)
-  const [saving, setSaving] = useState(false)
 
-  const ready = !!pick
-
-  const start = async () => {
+  const start = () => {
     if (!pick) return
-    setSaving(true)
     const displayName = nick.trim() || account.username
     update((d) => {
       d.profile.classId = pick
       d.profile.displayName = displayName
       if (!data.profile.classId) d.profile.avatar = AVATAR_PRESET[pick]
-      log(d, `Began the journey as a ${CLASSES[pick].name}`, 'profile')
+      log(d, tr('Began the journey as a {name}', { name: CLASSES[pick].name }), 'profile')
     })
 
-    // Sync selection with ASP.NET Core session/DB endpoint when available
-    fetch('/api/class-selection', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nickname: displayName, classSlug: pick }),
-    }).catch(() => undefined)
-
-    setSaving(false)
     go(data.settings.startupPage)
   }
 
@@ -60,19 +50,19 @@ export default function ClassSelect() {
 
       <main className="class-picker w-100 mx-auto position-relative flex-grow-1 d-flex flex-column align-items-center justify-content-center px-3 py-5 anim-page-in">
         <div className="text-center">
-          <p className="eyebrow">Character Setup</p>
-          <h1 className="mt-1">Choose your adventurer class</h1>
-          <p className="mt-1 fs-6">Pick a nickname and the study style that fits you best.</p>
+          <p className="eyebrow">{tr('Character Setup')}</p>
+          <h1 className="mt-1">{tr('Choose your adventurer class')}</h1>
+          <p className="mt-1 fs-6">{tr('Pick a nickname and the study style that fits you best.')}</p>
         </div>
 
         {/* Nickname field */}
         <label className="class-nickname w-100 mt-4">
-          <span className="visually-hidden">Nickname</span>
+          <span className="visually-hidden">{tr('Nickname')}</span>
           <input
             value={nick}
             maxLength={40}
             onChange={(e) => setNick(e.target.value)}
-            placeholder={`Enter nickname (default: ${account.username})`}
+            placeholder={tr('Enter nickname (default: {username})', { username: account.username })}
             className="form-control form-control-lg shadow-sm"
           />
         </label>
@@ -93,7 +83,7 @@ export default function ClassSelect() {
                   <ClassIcon id={id} size={68} on={on} />
                   <span>
                     <span className="d-block h3">{CLASSES[id].name}</span>
-                    <span className="d-block small text-body-secondary">{CLASSES[id].blurb}</span>
+                    <span className="d-block small text-body-secondary">{tr(CLASSES[id].blurb)}</span>
                   </span>
                 </button>
               </div>
@@ -101,8 +91,8 @@ export default function ClassSelect() {
           })}
         </div>
 
-        <button type="button" disabled={!ready || saving} onClick={start} className="btn btn-quest btn-lg fs-5 mt-5 px-5">
-          {saving ? 'Starting…' : 'Start Adventure'}
+        <button type="button" disabled={!pick} onClick={start} className="btn btn-quest btn-lg fs-5 mt-5 px-5">
+          {tr('Start Adventure')}
         </button>
 
         <p className="mt-4 small fw-semibold text-body-secondary">Gradey® 2026</p>

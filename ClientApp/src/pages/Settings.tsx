@@ -1,17 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import FormulaEditor from '../components/FormulaEditor'
 import { Btn, Check, Dialog, Input, Select, Toggle } from '../components/ui'
-import { useUser } from '../lib/AppContext'
-import { changePassword, deleteAccount, updateAccount } from '../lib/db'
+import { api } from '../lib/api'
+import { log, useUser } from '../lib/AppContext'
+import { formatDate, TIME_ZONES, timeAgo } from '../lib/dates'
 import { formatGrade, overallAverage, subjectGrade } from '../lib/game'
-import { archiveWarning, parseSchoolYear, semesterExists } from '../lib/semesters'
+import { LANGUAGES, tr, trn, type Language, type Text } from '../lib/i18n'
+import { archiveWarning, clearGrades, parseSchoolYear, semesterExists } from '../lib/semesters'
 import { cleanGrading, gradingValid, setGrading } from '../lib/subjects'
 import { Warning } from '../modals/SubjectModals'
-import type { Grading, Settings as S } from '../lib/types'
+import type { Account, Grading, Settings as S } from '../lib/types'
 
 type Section = 'account' | 'general' | 'academic' | 'pomodoro' | 'quests' | 'cosmetic'
 
-const GROUPS: { label: string; items: { id: Section; label: string }[] }[] = [
+const GROUPS: { label: Text; items: { id: Section; label: Text }[] }[] = [
   {
     label: 'Customize',
     items: [
@@ -30,7 +32,7 @@ const GROUPS: { label: string; items: { id: Section; label: string }[] }[] = [
   },
 ]
 
-function mapInitialTab(raw?: string): Section {
+function mapInitialTab(raw: string | null): Section {
   switch (raw?.toLowerCase()) {
     case 'my-account':
     case 'account':
@@ -119,28 +121,46 @@ const OptCheck = ({ on, onChange, label }: { on: boolean; onChange: (v: boolean)
   </label>
 )
 
-export default function Settings() {
-  const { data, update, initialSettingsTab } = useUser()
-  const [section, setSection] = useState<Section>(() => mapInitialTab(initialSettingsTab))
-  const st = data.settings
+/** Settings that are on or off. */
+type Switch = { [K in keyof S]: S[K] extends boolean ? K : never }[keyof S]
+
+function useSettings() {
+  const { data, update } = useUser()
   const set = <K extends keyof S>(k: K, v: S[K]) => update((d) => void (d.settings[k] = v))
+  return { st: data.settings, set }
+}
+
+function SwitchRow({ name, label, desc }: { name: Switch; label: Text; desc: Text }) {
+  const { st, set } = useSettings()
+  return (
+    <Row label={tr(label)} desc={tr(desc)}>
+      <Toggle label={tr(label)} on={st[name]} onChange={(v) => set(name, v)} />
+    </Row>
+  )
+}
+
+export default function Settings() {
+  const { initialSettingsTab } = useUser()
+  const [section, setSection] = useState<Section>(() => mapInitialTab(initialSettingsTab))
   const title = GROUPS.flatMap((g) => g.items).find((i) => i.id === section)!.label
 
   return (
     <div className="container-xxl vstack gap-4 px-3 px-sm-4 pt-4 pt-sm-5 pb-5">
       <div>
-        <h1>Settings</h1>
-        <p className="mt-1 text-body-secondary">Personalize your account, grading preferences, Pomodoro sessions, and visual effects.</p>
+        <h1>{tr('Settings')}</h1>
+        <p className="mt-1 text-body-secondary">
+          {tr('Personalize your account, grading preferences, Pomodoro sessions, and visual effects.')}
+        </p>
       </div>
 
       <div className="row g-4">
         {/* Clean Sidebar Navigation */}
         <div className="col-lg-3">
-          <nav aria-label="Settings sections" className="card settings-nav bg-primary-subtle">
+          <nav aria-label={tr('Settings sections')} className="card settings-nav bg-primary-subtle">
             <div className="card-body vstack gap-3 p-3">
               {GROUPS.map((g) => (
                 <div key={g.label}>
-                  <p className="eyebrow mb-1 px-2">{g.label}</p>
+                  <p className="eyebrow mb-1 px-2">{tr(g.label)}</p>
                   <div className="nav nav-pills flex-lg-column gap-1">
                     {g.items.map((i) => {
                       const active = section === i.id
@@ -152,7 +172,7 @@ export default function Settings() {
                           onClick={() => setSection(i.id)}
                           className={`nav-link text-start ${active ? 'active' : ''}`}
                         >
-                          {i.label}
+                          {tr(i.label)}
                         </button>
                       )
                     })}
@@ -165,197 +185,25 @@ export default function Settings() {
 
         {/* Main Content Area */}
         <main key={section} className="col-lg-9 d-flex flex-column gap-3 anim-page-in">
-          <h2>{title}</h2>
-
-          {section === 'general' && (
-            <>
-              <Group title="Notifications & Reminders">
-                <div>
-                  <p className="fw-semibold">Notify me about…</p>
-                  <div className="row row-cols-1 row-cols-sm-2 g-2 mt-1 settings-checks">
-                    <OptCheck label="Task deadlines" on={st.notifyDeadline} onChange={(v) => set('notifyDeadline', v)} />
-                    <OptCheck label="Achievements" on={st.notifyAchievements} onChange={(v) => set('notifyAchievements', v)} />
-                    <OptCheck label="Upcoming exams" on={st.notifyExam} onChange={(v) => set('notifyExam', v)} />
-                    <OptCheck label="Low-grade alerts" on={st.notifyLowGrade} onChange={(v) => set('notifyLowGrade', v)} />
-                    <OptCheck label="Daily quests" on={st.notifyQuests} onChange={(v) => set('notifyQuests', v)} />
-                  </div>
-                </div>
-                <Row label="Desktop notifications" desc="Receive browser alerts when quests finish or grades need attention">
-                  <Toggle
-                    label="Desktop notifications"
-                    on={st.desktopNotifications}
-                    onChange={async (v) => {
-                      if (v && 'Notification' in window && Notification.permission !== 'granted') {
-                        const p = await Notification.requestPermission()
-                        if (p !== 'granted') return
-                      }
-                      set('desktopNotifications', v)
-                    }}
-                  />
-                </Row>
-                <Row label="Email notifications" desc="Receive email digests when grades drop below your target">
-                  <Toggle label="Email notifications" on={st.emailNotifications} onChange={(v) => set('emailNotifications', v)} />
-                </Row>
-              </Group>
-
-              <Group title="Language & Region">
-                <Row label="Language" desc="Choose your preferred interface language">
-                  <Select
-                    ariaLabel="Language"
-                    className="settings-control"
-                    value={st.language}
-                    onChange={(v) => set('language', v)}
-                    options={['English', 'Filipino', 'Español'].map((l) => ({ value: l, label: l }))}
-                  />
-                </Row>
-                <Row label="Time zone" desc="Used for streaks and daily quest resets">
-                  <Select
-                    ariaLabel="Time zone"
-                    className="settings-control"
-                    value={st.timeZone}
-                    onChange={(v) => set('timeZone', v)}
-                    options={Array.from(
-                      new Set([
-                        st.timeZone,
-                        'UTC',
-                        'Asia/Manila',
-                        'Asia/Singapore',
-                        'Asia/Tokyo',
-                        'Europe/London',
-                        'America/New_York',
-                        'America/Los_Angeles',
-                      ]),
-                    ).map((z) => ({ value: z, label: z.split('/').pop()!.replace('_', ' ') }))}
-                  />
-                </Row>
-                <Row label="Date format" desc="How deadlines and logs are displayed">
-                  <Select
-                    ariaLabel="Date format"
-                    className="settings-control"
-                    value={st.dateFormat}
-                    onChange={(v) => set('dateFormat', v as S['dateFormat'])}
-                    options={[
-                      { value: 'mdy-short', label: 'Dec. 12, 2026' },
-                      { value: 'mm/dd/yyyy', label: '12/12/2026' },
-                      { value: 'dd/mm/yyyy', label: '12/12/2026 (D/M)' },
-                      { value: 'yyyy-mm-dd', label: '2026-12-12' },
-                    ]}
-                  />
-                </Row>
-              </Group>
-
-              <Group title="Application Behavior">
-                <Row label="Default startup page" desc="Screen that opens when you sign in to Gradey">
-                  <Select
-                    ariaLabel="Default startup page"
-                    className="settings-control"
-                    value={st.startupPage}
-                    onChange={(v) => set('startupPage', v as S['startupPage'])}
-                    options={[
-                      { value: 'home', label: 'Home' },
-                      { value: 'journey', label: 'Gradey Journey' },
-                      { value: 'grades', label: 'Grades' },
-                      { value: 'profile', label: 'Profile' },
-                    ]}
-                  />
-                </Row>
-                <Row label="Completed tasks display" desc="Choose how finished tasks behave in your TO-DO list">
-                  <Select
-                    ariaLabel="Completed tasks display"
-                    className="settings-control"
-                    value={st.completedDisplay}
-                    onChange={(v) => set('completedDisplay', v as S['completedDisplay'])}
-                    options={[
-                      { value: 'history', label: 'Move to history' },
-                      { value: 'strike', label: 'Keep crossed off' },
-                    ]}
-                  />
-                </Row>
-                <Row label="Auto-calculate subject averages" desc="Update grade averages instantly as scores change">
-                  <Check label="Auto-calculate subject averages" on={st.autoCalc} onChange={(v) => set('autoCalc', v)} />
-                </Row>
-                <Row label="Auto-complete Daily Quests" desc="Mark quests done automatically when a Pomodoro finishes">
-                  <Check label="Auto-complete Daily Quests" on={st.autoCheckQuests} onChange={(v) => set('autoCheckQuests', v)} />
-                </Row>
-                <Row label="Enable keyboard shortcuts" desc="Press N to add a task or G to open Grades">
-                  <Check label="Enable keyboard shortcuts" on={st.keyboardShortcuts} onChange={(v) => set('keyboardShortcuts', v)} />
-                </Row>
-                <Row label="Confirmation prompts" desc="Ask before permanently deleting a score, level, or attendance record">
-                  <Check label="Confirmation prompts" on={st.confirmPrompts} onChange={(v) => set('confirmPrompts', v)} />
-                </Row>
-              </Group>
-            </>
-          )}
-
-          {section === 'academic' && <AcademicPanel />}
+          <h2>{tr(title)}</h2>
           {section === 'account' && <AccountPanel />}
-
-          {section === 'pomodoro' && (
-            <Group title="Pomodoro Timer">
-              <Row label="Focus length (minutes)" desc="Default duration of each Daily Quest focus session">
-                <NumBox label="Focus length" value={st.focusMinutes} min={5} max={90} onCommit={(v) => set('focusMinutes', v)} />
-              </Row>
-              <p className="rounded-2 bg-body-secondary px-3 py-2 small text-body-secondary">
-                Tip: the timer modal includes a <span className="fw-semibold">Demo (15s)</span> preset for quick testing. It does not change this default focus length.
-              </p>
-              <Row label="Short break (minutes)" desc="Rest interval between focus blocks">
-                <NumBox label="Short break" value={st.shortBreak} min={1} max={30} onCommit={(v) => set('shortBreak', v)} />
-              </Row>
-              <Row label="Long break (minutes)" desc="Extended break after four focus sessions">
-                <NumBox label="Long break" value={st.longBreak} min={5} max={60} onCommit={(v) => set('longBreak', v)} />
-              </Row>
-              <Row label="Auto-start breaks" desc="Start the break timer immediately when focus ends">
-                <Toggle label="Auto-start breaks" on={st.autoStartBreaks} onChange={(v) => set('autoStartBreaks', v)} />
-              </Row>
-              <Row label="Timer chime" desc="Play a gentle sound when a focus session finishes">
-                <Toggle label="Timer chime" on={st.timerSound} onChange={(v) => set('timerSound', v)} />
-              </Row>
-            </Group>
-          )}
-
-          {section === 'quests' && (
-            <Group title="Daily Quests & EXP">
-              <Row label="Quests per day" desc="Daily Quests pair automatically with your Smart Suggestions">
-                <Select
-                  ariaLabel="Quests per day"
-                  className="settings-control"
-                  value={String(st.questsPerDay)}
-                  onChange={(v) => set('questsPerDay', Number(v))}
-                  options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} quest${n > 1 ? 's' : ''}` }))}
-                />
-              </Row>
-              <Row label="EXP per quest" desc="Experience points earned for each completed Daily Quest">
-                <Select
-                  ariaLabel="EXP per quest"
-                  className="settings-control"
-                  value={String(st.questExp)}
-                  onChange={(v) => set('questExp', Number(v))}
-                  options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `+${n} EXP` }))}
-                />
-              </Row>
-              <Row label="EXP pop-ups" desc="Celebrate completed levels on the Journey map">
-                <Toggle label="EXP pop-ups" on={st.expPopups} onChange={(v) => set('expPopups', v)} />
-              </Row>
-              <Row label="Streak reminders" desc="Remind you before your daily study streak resets">
-                <Toggle label="Streak reminders" on={st.streakReminders} onChange={(v) => set('streakReminders', v)} />
-              </Row>
-              <p className="rounded-2 bg-body-secondary px-3 py-2 small fst-italic text-body-secondary">
-                Journey levels award +4 EXP and final castle checks award +7 EXP upon completion. Every 10 EXP levels you up (+2 HP, +1 Mana).
-              </p>
-            </Group>
-          )}
-
+          {section === 'general' && <GeneralPanel />}
+          {section === 'academic' && <AcademicPanel />}
+          {section === 'pomodoro' && <PomodoroPanel />}
+          {section === 'quests' && <QuestPanel />}
           {section === 'cosmetic' && (
-            <Group title="Cosmetic & Visual Effects">
-              <Row label="Cloud transitions" desc="Play the cloud curtain when entering or switching Gradey Journeys">
-                <Toggle label="Cloud transitions" on={st.cloudTransitions} onChange={(v) => set('cloudTransitions', v)} />
-              </Row>
-              <Row label="Ambient world motion" desc="Animated birds, clouds, water sparkles, and leaves on the journey map">
-                <Toggle label="Ambient world motion" on={st.ambientMotion} onChange={(v) => set('ambientMotion', v)} />
-              </Row>
-              <Row label="Confetti bursts" desc="Celebrate level completions and EXP gains with confetti">
-                <Toggle label="Confetti bursts" on={st.confetti} onChange={(v) => set('confetti', v)} />
-              </Row>
+            <Group title={tr('Cosmetic & Visual Effects')}>
+              <SwitchRow
+                name="cloudTransitions"
+                label="Cloud transitions"
+                desc="Play the cloud curtain when entering or switching Gradey Journeys"
+              />
+              <SwitchRow
+                name="ambientMotion"
+                label="Ambient world motion"
+                desc="Animated birds, clouds, water sparkles, and leaves on the journey map"
+              />
+              <SwitchRow name="confetti" label="Confetti bursts" desc="Celebrate level completions and EXP gains with confetti" />
             </Group>
           )}
         </main>
@@ -363,6 +211,184 @@ export default function Settings() {
     </div>
   )
 }
+
+/* ---------- General ---------- */
+
+const DATE_FORMATS: S['dateFormat'][] = ['mdy-short', 'mm/dd/yyyy', 'dd/mm/yyyy', 'yyyy-mm-dd']
+
+function GeneralPanel() {
+  const { toast } = useUser()
+  const { st, set } = useSettings()
+
+  const toggleDesktop = async (on: boolean) => {
+    if (on) {
+      const permission = 'Notification' in window ? await Notification.requestPermission() : 'denied'
+      if (permission !== 'granted') return toast(tr('Your browser is blocking notifications. Allow them for this site first.'))
+    }
+    set('desktopNotifications', on)
+  }
+
+  return (
+    <>
+      <Group title={tr('Notifications & Reminders')}>
+        <div>
+          <p className="fw-semibold">{tr('Remind me about…')}</p>
+          <p className="small text-body-tertiary">{tr('Reminders appear under the bell at the top of the page.')}</p>
+          <div className="row row-cols-1 row-cols-sm-2 g-2 mt-1 settings-checks">
+            <OptCheck label={tr('Task deadlines')} on={st.notifyDeadline} onChange={(v) => set('notifyDeadline', v)} />
+            <OptCheck label={tr('Achievements')} on={st.notifyAchievements} onChange={(v) => set('notifyAchievements', v)} />
+            <OptCheck label={tr('Upcoming exams')} on={st.notifyExam} onChange={(v) => set('notifyExam', v)} />
+            <OptCheck label={tr('Low-grade alerts')} on={st.notifyLowGrade} onChange={(v) => set('notifyLowGrade', v)} />
+            <OptCheck label={tr('Daily quests')} on={st.notifyQuests} onChange={(v) => set('notifyQuests', v)} />
+          </div>
+        </div>
+        <Row
+          label={tr('Desktop notifications')}
+          desc={tr('Also show reminders and finished quests as browser notifications while Gradey is open')}
+        >
+          <Toggle label={tr('Desktop notifications')} on={st.desktopNotifications} onChange={toggleDesktop} />
+        </Row>
+        <Row label={tr('Email notifications')} desc={tr('Receive email digests when grades drop below your target')}>
+          <span className="badge badge-lg rounded-pill bg-body-secondary text-body-secondary">{tr('Coming Soon')}</span>
+        </Row>
+      </Group>
+
+      <Group title={tr('Language & Region')}>
+        <Row label={tr('Language')} desc={tr('Choose your preferred interface language')}>
+          <Select
+            ariaLabel={tr('Language')}
+            className="settings-control"
+            value={st.language}
+            onChange={(v) => set('language', v as Language)}
+            options={LANGUAGES}
+          />
+        </Row>
+        <Row label={tr('Time zone')} desc={tr('Used for streaks and daily quest resets')}>
+          <Select
+            ariaLabel={tr('Time zone')}
+            className="settings-control"
+            value={st.timeZone}
+            onChange={(v) => set('timeZone', v)}
+            options={TIME_ZONES.map((z) => ({ value: z, label: z.replace(/_/g, ' ') }))}
+          />
+        </Row>
+        <Row label={tr('Date format')} desc={tr('How deadlines and logs are displayed')}>
+          <Select
+            ariaLabel={tr('Date format')}
+            className="settings-control"
+            value={st.dateFormat}
+            onChange={(v) => set('dateFormat', v as S['dateFormat'])}
+            options={DATE_FORMATS.map((f) => ({ value: f, label: formatDate('2026-12-31', f) }))}
+          />
+        </Row>
+      </Group>
+
+      <Group title={tr('Application Behavior')}>
+        <Row label={tr('Default startup page')} desc={tr('Screen that opens when you sign in to Gradey')}>
+          <Select
+            ariaLabel={tr('Default startup page')}
+            className="settings-control"
+            value={st.startupPage}
+            onChange={(v) => set('startupPage', v as S['startupPage'])}
+            options={[
+              { value: 'home', label: tr('Home') },
+              { value: 'journey', label: tr('Gradey Journey') },
+              { value: 'grades', label: tr('Grades') },
+              { value: 'profile', label: tr('Profile') },
+            ]}
+          />
+        </Row>
+        <Row label={tr('Completed tasks display')} desc={tr('Choose how finished tasks behave in your TO-DO list')}>
+          <Select
+            ariaLabel={tr('Completed tasks display')}
+            className="settings-control"
+            value={st.completedDisplay}
+            onChange={(v) => set('completedDisplay', v as S['completedDisplay'])}
+            options={[
+              { value: 'history', label: tr('Move to history') },
+              { value: 'strike', label: tr('Keep crossed off') },
+            ]}
+          />
+        </Row>
+        <SwitchRow
+          name="autoCalc"
+          label="Auto-calculate subject averages"
+          desc="Update averages as scores change. When off, press Calculate to see them"
+        />
+        <SwitchRow
+          name="autoCheckQuests"
+          label="Auto-complete Daily Quests"
+          desc="Mark quests done automatically when a Pomodoro finishes"
+        />
+        <SwitchRow name="keyboardShortcuts" label="Enable keyboard shortcuts" desc="Press N to add a task, G for Grades, or P for Pomodoro" />
+        <SwitchRow
+          name="confirmPrompts"
+          label="Confirmation prompts"
+          desc="Ask before permanently deleting a score, level, or attendance record"
+        />
+      </Group>
+    </>
+  )
+}
+
+/* ---------- Pomodoro, quests ---------- */
+
+function PomodoroPanel() {
+  const { st, set } = useSettings()
+  return (
+    <Group title={tr('Pomodoro Timer')}>
+      <Row label={tr('Focus length (minutes)')} desc={tr('Default duration of each Daily Quest focus session')}>
+        <NumBox label={tr('Focus length (minutes)')} value={st.focusMinutes} min={5} max={90} onCommit={(v) => set('focusMinutes', v)} />
+      </Row>
+      <p className="rounded-2 bg-body-secondary px-3 py-2 small text-body-secondary">
+        {tr('Tip: the timer modal includes a Demo (15s) preset for quick testing. It does not change this default focus length.')}
+      </p>
+      <Row label={tr('Short break (minutes)')} desc={tr('Rest interval between focus blocks')}>
+        <NumBox label={tr('Short break (minutes)')} value={st.shortBreak} min={1} max={30} onCommit={(v) => set('shortBreak', v)} />
+      </Row>
+      <Row label={tr('Long break (minutes)')} desc={tr('Extended break after four focus sessions')}>
+        <NumBox label={tr('Long break (minutes)')} value={st.longBreak} min={5} max={60} onCommit={(v) => set('longBreak', v)} />
+      </Row>
+      <SwitchRow name="autoStartBreaks" label="Auto-start breaks" desc="Start the break timer immediately when focus ends" />
+      <SwitchRow name="timerSound" label="Timer chime" desc="Play a gentle sound when a focus session finishes" />
+    </Group>
+  )
+}
+
+function QuestPanel() {
+  const { st, set } = useSettings()
+  return (
+    <Group title={tr('Daily Quests & EXP')}>
+      <Row label={tr('Quests per day')} desc={tr('Daily Quests pair automatically with your Smart Suggestions')}>
+        <Select
+          ariaLabel={tr('Quests per day')}
+          className="settings-control"
+          value={String(st.questsPerDay)}
+          onChange={(v) => set('questsPerDay', Number(v))}
+          options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: trn(n, '{n} quest', '{n} quests') }))}
+        />
+      </Row>
+      <Row label={tr('Bonus EXP per quest')} desc={tr('Added to the EXP you earn for the length of the focus session')}>
+        <Select
+          ariaLabel={tr('Bonus EXP per quest')}
+          className="settings-control"
+          value={String(st.questExp)}
+          onChange={(v) => set('questExp', Number(v))}
+          options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `+${n} EXP` }))}
+        />
+      </Row>
+      <SwitchRow name="expPopups" label="EXP pop-ups" desc="Celebrate completed levels on the Journey map" />
+      <SwitchRow name="streakReminders" label="Streak reminders" desc="Remind you before your daily study streak resets" />
+      <p className="rounded-2 bg-body-secondary px-3 py-2 small fst-italic text-body-secondary">
+        {tr(
+          'Journey levels award +4 EXP and final castle checks award +7 EXP upon completion. Every 10 EXP levels you up (+2 HP, +1 Mana).',
+        )}
+      </p>
+    </Group>
+  )
+}
+
+/* ---------- Academic ---------- */
 
 const DEFAULT_KEY = '__default__'
 const SEMESTER_KEY = '__semester__'
@@ -375,7 +401,7 @@ function FormulaForm({ initial, onSave }: { initial: Grading; onSave: (g: Gradin
     <>
       <FormulaEditor value={draft} onChange={setDraft} />
       <div className="d-flex align-items-center justify-content-end gap-3">
-        {changed && <p className="small text-body-secondary">Not saved yet</p>}
+        {changed && <p className="small text-body-secondary">{tr('Not saved yet')}</p>}
         <Btn
           disabled={!changed || !gradingValid(draft)}
           onClick={() => {
@@ -383,7 +409,7 @@ function FormulaForm({ initial, onSave }: { initial: Grading; onSave: (g: Gradin
             setSaved(draft)
           }}
         >
-          Save formula
+          {tr('Save formula')}
         </Btn>
       </div>
     </>
@@ -400,11 +426,11 @@ function SemesterFields() {
   const [to, setTo] = useState(years[1] ?? '')
   const year = parseSchoolYear(`${from}–${to}`)
   const problem = !label.trim()
-    ? 'Enter a semester name.'
+    ? tr('Enter a semester name.')
     : !year
-      ? 'Write the school year as two years in a row, like 2026–2027.'
+      ? tr('Write the school year as two years in a row, like 2026–2027.')
       : semesterExists(data, label, year, 'current')
-        ? `You already have an archived semester named ${label.trim()} · ${year}.`
+        ? tr('You already have an archived semester named {semester}.', { semester: `${label.trim()} · ${year}` })
         : null
   const save = () => {
     if (problem || !year || (label.trim() === semesterLabel && year === schoolYear)) return
@@ -413,11 +439,18 @@ function SemesterFields() {
 
   return (
     <div onBlur={save}>
-      <Row label="Current semester & school year">
-        <Input aria-label="Semester" className="w-auto" size={14} value={label} onChange={(e) => setLabel(e.target.value)} />
+      <Row label={tr('Current semester & school year')}>
+        <Input
+          aria-label={tr('Semester')}
+          className="w-auto"
+          size={14}
+          maxLength={60}
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+        />
         <div className="d-flex align-items-center gap-2">
           <Input
-            aria-label="School year start"
+            aria-label={tr('School year start')}
             className="w-auto text-center"
             size={5}
             value={from}
@@ -425,7 +458,7 @@ function SemesterFields() {
           />
           <span className="text-body-tertiary">–</span>
           <Input
-            aria-label="School year end"
+            aria-label={tr('School year end')}
             className="w-auto text-center"
             size={5}
             value={to}
@@ -435,7 +468,7 @@ function SemesterFields() {
       </Row>
       {problem && (
         <p role="status" className="mt-2 small fw-semibold text-danger">
-          {problem} Not saved yet.
+          {problem} {tr('Not saved yet.')}
         </p>
       )}
     </div>
@@ -444,10 +477,11 @@ function SemesterFields() {
 
 function AcademicPanel() {
   const { data, archive, update, toast } = useUser()
-  const st = data.settings
-  const set = <K extends keyof S>(k: K, v: S[K]) => update((d) => void (d.settings[k] = v))
+  const { st, set } = useSettings()
   const [formulaTarget, setFormulaTarget] = useState(DEFAULT_KEY)
   const [goalTarget, setGoalTarget] = useState(SEMESTER_KEY)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [calculated, setCalculated] = useState<number | null>(null)
   const subject = data.subjects.find((s) => s.id === formulaTarget)
 
   const saveFormula = (g: Grading) => {
@@ -456,7 +490,7 @@ function AcademicPanel() {
       const s = d.subjects.find((x) => x.id === subject.id)
       if (s) setGrading(s, g)
     })
-    toast(subject ? `Formula saved for ${subject.name}` : 'Default formula saved for new subjects')
+    toast(subject ? tr('Formula saved for {subject}', { subject: subject.name }) : tr('Default formula saved for new subjects'))
   }
 
   const goalSubject = data.subjects.find((s) => s.id === goalTarget)
@@ -466,32 +500,36 @@ function AcademicPanel() {
     first,
     ...data.subjects.map((s) => ({ value: s.id, label: s.code ? `${s.code} · ${s.name}` : s.name })),
   ]
+  const semester = archive?.label ?? `${st.semesterLabel} · ${st.schoolYear}`
 
   return (
     <>
-      <Group title="Grade System">
-        <Row label="Grading scale" desc="Choose how averages are formatted across Gradey">
+      <Group title={tr('Grade System')}>
+        <Row label={tr('Grading scale')} desc={tr('Choose how averages are formatted across Gradey')}>
           <Select
-            ariaLabel="Grading scale"
+            ariaLabel={tr('Grading scale')}
             className="settings-control"
             value={st.gradeSystem}
             onChange={(v) => set('gradeSystem', v as S['gradeSystem'])}
             options={[
-              { value: 'percent', label: 'Percentage (0–100%)' },
-              { value: 'gpa4', label: '4.0 GPA Scale' },
-              { value: 'ph', label: 'PH Scale (1.00–5.00)' },
+              { value: 'percent', label: tr('Percentage (0–100%)') },
+              { value: 'gpa4', label: tr('4.0 GPA Scale') },
+              { value: 'ph', label: tr('PH Scale (1.00–5.00)') },
             ]}
           />
         </Row>
+        <Row label={tr('Passing grade')} desc={tr('Used for low-grade alerts and for what you need on your last item')}>
+          <NumBox label={tr('Passing grade')} value={st.passingGrade} min={50} max={100} onCommit={(v) => set('passingGrade', v)} />
+        </Row>
 
         <div className="border-top pt-3 vstack gap-3">
-          <Row label="Grading formula" desc="Set the default for new subjects, or change one subject">
+          <Row label={tr('Grading formula')} desc={tr('Set the default for new subjects, or change one subject')}>
             <Select
-              ariaLabel="Subject for grading formula"
+              ariaLabel={tr('Subject for grading formula')}
               className="settings-control"
               value={formulaTarget}
               onChange={setFormulaTarget}
-              options={subjectOptions({ value: DEFAULT_KEY, label: 'Default (new subjects)' })}
+              options={subjectOptions({ value: DEFAULT_KEY, label: tr('Default (new subjects)') })}
             />
           </Row>
           {subject && <Warning text={archiveWarning(archive)} />}
@@ -499,19 +537,22 @@ function AcademicPanel() {
         </div>
       </Group>
 
-      <Group title="Semester & Target Goal">
+      <Group title={tr('Semester & Target Goal')}>
         <SemesterFields />
 
-        <Row label="Target grade goal" desc="Customize for the whole semester or a specific course">
+        <Row label={tr('Target grade goal')} desc={tr('Customize for the whole semester or a specific course')}>
           <Select
-            ariaLabel="Target goal scope"
+            ariaLabel={tr('Target goal scope')}
             className="settings-control"
             value={goalTarget}
-            onChange={setGoalTarget}
-            options={subjectOptions({ value: SEMESTER_KEY, label: 'Whole semester' })}
+            onChange={(v) => {
+              setGoalTarget(v)
+              setCalculated(null)
+            }}
+            options={subjectOptions({ value: SEMESTER_KEY, label: tr('Whole semester') })}
           />
           <NumBox
-            label="Target goal"
+            label={tr('Target goal')}
             value={goal}
             min={50}
             max={100}
@@ -524,145 +565,358 @@ function AcademicPanel() {
                   d.settings.targetGoal = v
                 }
               })
-              toast(`Target goal updated to ${v}%`)
+              toast(tr('Target goal updated to {n}%', { n: v }))
             }}
           />
           <span className="badge badge-lg bg-body-secondary text-body">
-            Current: {formatGrade(finalGrade, st.gradeSystem)}
+            {tr('Current: {grade}', { grade: formatGrade(st.autoCalc ? finalGrade : calculated, st.gradeSystem) })}
           </span>
+          {!st.autoCalc && (
+            <Btn v="chip" size="sm" onClick={() => setCalculated(finalGrade)}>
+              {tr('Calculate')}
+            </Btn>
+          )}
         </Row>
-      </Group>
 
-      <Group title="Smart Suggestions">
-        <Row label="Required score forecasts" desc="Show what ungraded items need for you to pass and to hit your goal">
-          <Toggle label="Required score forecasts" on={st.suggestRequiredScore} onChange={(v) => set('suggestRequiredScore', v)} />
-        </Row>
-        <Row label="Dashboard study suggestions" desc="Display personalized study prompts on Home">
-          <Toggle label="Dashboard study suggestions" on={st.smartSuggestions} onChange={(v) => set('smartSuggestions', v)} />
-        </Row>
-        <Row label="Priority subject alerts" desc="Highlight courses falling below your target grade">
-          <Toggle label="Priority subject alerts" on={st.suggestBelowTarget} onChange={(v) => set('suggestBelowTarget', v)} />
-        </Row>
-        <Row label="Daily Quest pairing" desc="Match Pomodoro Daily Quests to your lowest-performing courses">
-          <Toggle label="Daily Quest pairing" on={st.questPairing} onChange={(v) => set('questPairing', v)} />
-        </Row>
-      </Group>
-    </>
-  )
-}
-
-function AccountPanel() {
-  const { data, account, update, toast, refresh, signOut } = useUser()
-  const [name, setName] = useState(data.profile.displayName)
-  const [username, setUsername] = useState(account.username)
-  const [email, setEmail] = useState(account.email)
-  const [pw, setPw] = useState({ cur: '', next: '' })
-  const [err, setErr] = useState('')
-  const [confirmDelete, setConfirmDelete] = useState(false)
-
-  return (
-    <>
-      <Group title="Profile">
-        <Row label="Display name" desc="Shown on your profile, friends list, and leaderboard">
-          <Input aria-label="Display name" className="settings-control" value={name} onChange={(e) => setName(e.target.value)} />
-        </Row>
-        <Row label="Username" desc="Friends find you by this handle">
-          <Input
-            aria-label="Username"
-            className="settings-control"
-            value={username}
-            onChange={(e) => setUsername(e.target.value.replace(/^@/, ''))}
-          />
-        </Row>
-        <Row label="Email address" desc="Used to sign in to Gradey">
-          <Input aria-label="Email" type="email" className="settings-control" value={email} onChange={(e) => setEmail(e.target.value)} />
-        </Row>
-        {err && <p className="fw-medium text-danger">{err}</p>}
-        <div className="text-end">
-          <Btn
-            onClick={() => {
-              if (!/^[a-zA-Z0-9_.]{3,20}$/.test(username)) {
-                return setErr('Username must be 3–20 letters, numbers, dots or underscores.')
-              }
-              const e = updateAccount(account.id, { username, email: email.trim().toLowerCase() })
-              if (e) return setErr(e)
-              setErr('')
-              update((d) => void (d.profile.displayName = name.trim() || username))
-              refresh()
-              toast('Account details updated')
-            }}
-          >
-            Save account
-          </Btn>
-        </div>
-      </Group>
-
-      <Group title="Security">
-        <Row label="Current password">
-          <Input
-            aria-label="Current password"
-            type="password"
-            className="settings-control"
-            value={pw.cur}
-            onChange={(e) => setPw({ ...pw, cur: e.target.value })}
-          />
-        </Row>
-        <Row label="New password" desc="At least 6 characters">
-          <Input
-            aria-label="New password"
-            type="password"
-            className="settings-control"
-            value={pw.next}
-            onChange={(e) => setPw({ ...pw, next: e.target.value })}
-          />
-        </Row>
-        <div className="text-end">
-          <Btn
-            v="ghost"
-            disabled={!pw.cur || !pw.next}
-            onClick={async () => {
-              const e = await changePassword(account.id, pw.cur, pw.next)
-              if (e) return toast(e)
-              setPw({ cur: '', next: '' })
-              toast('Password updated')
-            }}
-          >
-            Update password
-          </Btn>
-        </div>
         <div className="border-top pt-4">
-          <Row label="Delete account" desc="Permanently remove your account, grades, journeys, and saved progress">
-            <Btn v="danger" onClick={() => setConfirmDelete(true)}>
-              Delete account
+          <Row
+            label={tr('Reset semester')}
+            desc={tr('Clear every score and attendance record in {semester}. Your subjects, EXP, and level stay.', { semester })}
+          >
+            <Btn v="danger" disabled={!data.subjects.length} onClick={() => setConfirmReset(true)}>
+              {tr('Reset semester')}
             </Btn>
           </Row>
         </div>
       </Group>
 
-      {confirmDelete && (
+      <Group title={tr('Smart Suggestions')}>
+        <SwitchRow
+          name="suggestRequiredScore"
+          label="Required score forecasts"
+          desc="Show what ungraded items need for you to pass and to hit your goal"
+        />
+        <SwitchRow name="smartSuggestions" label="Dashboard study suggestions" desc="Display personalized study prompts on Home" />
+        <SwitchRow name="suggestBelowTarget" label="Priority subject alerts" desc="Highlight courses falling below your target grade" />
+        <SwitchRow name="questPairing" label="Daily Quest pairing" desc="Match Pomodoro Daily Quests to your lowest-performing courses" />
+      </Group>
+
+      {confirmReset && (
         <Dialog
-          eyebrow="MY ACCOUNT"
-          title="Delete your account?"
-          onClose={() => setConfirmDelete(false)}
+          eyebrow={semester}
+          title={tr('Clear all scores and attendance?')}
+          onClose={() => setConfirmReset(false)}
           width={450}
-          description="This permanently removes your account and every piece of saved progress. This action cannot be undone."
+          description={trn(
+            data.subjects.length,
+            'This empties the grades of {n} subject. You can’t undo it.',
+            'This empties the grades of {n} subjects. You can’t undo it.',
+          )}
           footer={
             <>
-              <Btn v="ghost" onClick={() => setConfirmDelete(false)}>
-                Cancel
+              <Btn v="ghost" onClick={() => setConfirmReset(false)}>
+                {tr('Cancel')}
               </Btn>
               <Btn
                 v="danger"
                 onClick={() => {
-                  deleteAccount(account.id)
-                  signOut()
+                  update((d) => {
+                    clearGrades(d.subjects)
+                    log(d, tr('Reset the grades of {semester}', { semester }), 'subject')
+                  })
+                  setConfirmReset(false)
+                  toast(tr('Scores and attendance cleared'))
                 }}
               >
-                Delete forever
+                {tr('Reset semester')}
               </Btn>
             </>
           }
         />
+      )}
+    </>
+  )
+}
+
+/* ---------- Account ---------- */
+
+function AccountPanel() {
+  const { saveNow, toast } = useUser()
+  const [exporting, setExporting] = useState(false)
+
+  const exportCsv = async () => {
+    setExporting(true)
+    // The file is made from the database, so the newest changes have to be there first.
+    const saved = await saveNow()
+    setExporting(false)
+    if (!saved) return toast(tr('Your latest changes aren’t saved yet, so the export would be incomplete. Try again in a moment.'))
+    window.location.href = '/api/settings/export/csv'
+  }
+
+  return (
+    <>
+      <ProfileForm />
+      <PasswordForm />
+      <SessionList />
+      <Group title={tr('Your data')}>
+        <Row label={tr('Export academic records')} desc={tr('Download your subjects, scores, attendance, tasks, and EXP history as a CSV file')}>
+          <Btn v="ghost" disabled={exporting} onClick={exportCsv}>
+            {tr('Download CSV')}
+          </Btn>
+        </Row>
+        <div className="border-top pt-4">
+          <DeleteAccount />
+        </div>
+      </Group>
+    </>
+  )
+}
+
+function ProfileForm() {
+  const { data, account, setAccount, update, toast } = useUser()
+  const [name, setName] = useState(data.profile.displayName)
+  const [username, setUsername] = useState(account.username)
+  const [email, setEmail] = useState(account.email)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const save = async () => {
+    setBusy(true)
+    const res = await api<Account>('PUT', '/api/settings/account', { username, email: email.trim() })
+    setBusy(false)
+    setErr(res.error)
+    if (!res.data) return
+    setAccount(res.data)
+    setEmail(res.data.email)
+    const displayName = name.trim() || res.data.username
+    setName(displayName)
+    if (displayName !== data.profile.displayName) update((d) => void (d.profile.displayName = displayName))
+    toast(tr('Account details updated'))
+  }
+
+  return (
+    <Group title={tr('Profile')}>
+      <Row label={tr('Display name')} desc={tr('Shown on your profile, friends list, and leaderboard')}>
+        <Input
+          aria-label={tr('Display name')}
+          className="settings-control"
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </Row>
+      <Row label={tr('Username')} desc={tr('Friends find you by this handle')}>
+        <Input
+          aria-label={tr('Username')}
+          className="settings-control"
+          maxLength={20}
+          value={username}
+          onChange={(e) => setUsername(e.target.value.replace(/^@/, ''))}
+        />
+      </Row>
+      <Row label={tr('Email address')} desc={tr('Used to sign in to Gradey')}>
+        <Input
+          aria-label={tr('Email address')}
+          type="email"
+          className="settings-control"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </Row>
+      {err && (
+        <p role="alert" className="fw-medium text-danger">
+          {err}
+        </p>
+      )}
+      <div className="text-end">
+        <Btn disabled={busy} onClick={save}>
+          {tr('Save account')}
+        </Btn>
+      </div>
+    </Group>
+  )
+}
+
+const NO_PASSWORDS = { currentPassword: '', newPassword: '', confirmPassword: '' }
+
+function PasswordForm() {
+  const { toast } = useUser()
+  const [form, setForm] = useState(NO_PASSWORDS)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const save = async () => {
+    setBusy(true)
+    const res = await api('POST', '/api/settings/password', form)
+    setBusy(false)
+    setErr(res.error)
+    if (!res.ok) return
+    setForm(NO_PASSWORDS)
+    toast(tr('Password updated. Other devices were signed out.'))
+  }
+
+  const field = (key: keyof typeof form, label: string, desc?: string) => (
+    <Row label={label} desc={desc}>
+      <Input
+        aria-label={label}
+        type="password"
+        autoComplete={key === 'currentPassword' ? 'current-password' : 'new-password'}
+        className="settings-control"
+        value={form[key]}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+      />
+    </Row>
+  )
+
+  return (
+    <Group title={tr('Security')}>
+      {field('currentPassword', tr('Current password'))}
+      {field('newPassword', tr('New password'), tr('At least 6 characters'))}
+      {field('confirmPassword', tr('Confirm new password'))}
+      {err && (
+        <p role="alert" className="fw-medium text-danger">
+          {err}
+        </p>
+      )}
+      <div className="text-end">
+        <Btn v="ghost" disabled={busy || !form.currentPassword || !form.newPassword || !form.confirmPassword} onClick={save}>
+          {tr('Update password')}
+        </Btn>
+      </div>
+    </Group>
+  )
+}
+
+interface Session {
+  id: string
+  device: string
+  ipAddress: string | null
+  signedInAt: string
+  lastSeenAt: string
+  isCurrent: boolean
+}
+
+function SessionList() {
+  const { toast } = useUser()
+  const [sessions, setSessions] = useState<Session[] | null>(null)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    api<Session[]>('GET', '/api/settings/sessions').then((res) => {
+      setSessions(res.data)
+      setErr(res.error)
+    })
+  }, [])
+
+  const end = async (url: string, done: string) => {
+    const res = await api<Session[]>('DELETE', url)
+    if (!res.data) return toast(res.error)
+    setSessions(res.data)
+    toast(done)
+  }
+
+  return (
+    <Group title={tr('Active sessions')}>
+      {err && <p className="fw-medium text-danger">{err}</p>}
+      {!sessions && !err && <p className="text-body-secondary">{tr('Loading…')}</p>}
+      {sessions?.map((s) => (
+        <Row
+          key={s.id}
+          label={s.device === 'Unknown browser' ? tr('Unknown browser') : s.device}
+          desc={[
+            s.ipAddress,
+            tr('Signed in {date}', { date: formatDate(s.signedInAt) }),
+            !s.isCurrent && tr('Last used {when}', { when: timeAgo(s.lastSeenAt) }),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        >
+          {s.isCurrent ? (
+            <span className="badge badge-lg rounded-pill bg-success-subtle text-success">{tr('This device')}</span>
+          ) : (
+            <Btn v="ghost" size="sm" onClick={() => end(`/api/settings/sessions/${s.id}`, tr('Signed out {device}', { device: s.device }))}>
+              {tr('Sign out')}
+            </Btn>
+          )}
+        </Row>
+      ))}
+      {sessions && sessions.length > 1 && (
+        <div className="text-end">
+          <Btn v="ghost" onClick={() => end('/api/settings/sessions', tr('Signed out all other devices'))}>
+            {tr('Sign out all other devices')}
+          </Btn>
+        </div>
+      )}
+    </Group>
+  )
+}
+
+function DeleteAccount() {
+  const { leave } = useUser()
+  const [open, setOpen] = useState(false)
+  const [password, setPassword] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const close = () => {
+    setOpen(false)
+    setPassword('')
+    setErr('')
+  }
+
+  const remove = async () => {
+    setBusy(true)
+    const res = await api('DELETE', '/api/settings/account', { password })
+    setBusy(false)
+    if (res.ok) leave()
+    else setErr(res.error)
+  }
+
+  return (
+    <>
+      <Row label={tr('Delete account')} desc={tr('Permanently remove your account, grades, journeys, and saved progress')}>
+        <Btn v="danger" onClick={() => setOpen(true)}>
+          {tr('Delete account')}
+        </Btn>
+      </Row>
+      {open && (
+        <Dialog
+          eyebrow={tr('MY ACCOUNT')}
+          title={tr('Delete your account?')}
+          onClose={close}
+          width={450}
+          description={tr('This permanently removes your account and every piece of saved progress. This action cannot be undone.')}
+          footer={
+            <>
+              <Btn v="ghost" onClick={close}>
+                {tr('Cancel')}
+              </Btn>
+              <Btn v="danger" disabled={busy || !password} onClick={remove}>
+                {tr('Delete forever')}
+              </Btn>
+            </>
+          }
+        >
+          <div>
+            <label htmlFor="delete-password" className="form-label">
+              {tr('Enter your password to confirm')}
+            </label>
+            <Input
+              id="delete-password"
+              type="password"
+              autoFocus
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && password && remove()}
+            />
+            {err && (
+              <p role="alert" className="mt-2 fw-medium text-danger">
+                {err}
+              </p>
+            )}
+          </div>
+        </Dialog>
       )}
     </>
   )

@@ -1,3 +1,4 @@
+import { tr } from '../lib/i18n'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 export function Stage({
@@ -77,7 +78,7 @@ export function ProgressGlance({ compact = false }: { compact?: boolean }) {
     <div className={`glance-card ${compact ? 'p-3' : 'p-4'}`} style={{ width: compact ? 300 : 340 }}>
       <div className="d-flex align-items-start justify-content-between">
         <div>
-          <p className="eyebrow">Overall Grade</p>
+          <p className="eyebrow">{tr('Overall Grade')}</p>
           <p className="glance-grade">89.2</p>
         </div>
         <span className="icon-tile glance-logo">
@@ -90,7 +91,7 @@ export function ProgressGlance({ compact = false }: { compact?: boolean }) {
         ))}
       </div>
       <div className="d-flex align-items-center justify-content-between small">
-        <span className="fw-medium text-primary-emphasis">Strong momentum</span>
+        <span className="fw-medium text-primary-emphasis">{tr('Strong momentum')}</span>
         <span className="fw-semibold text-success">+2.4%</span>
       </div>
     </div>
@@ -104,8 +105,8 @@ export function XpChip() {
         <img alt="" width={16} height={16} src="/assets/872f1ad3fed33944.svg" />
       </span>
       <div className="small lh-sm">
-        <p className="fw-bold">720 XP</p>
-        <p className="text-primary-emphasis">Level 7</p>
+        <p className="fw-bold">{tr('720 XP')}</p>
+        <p className="text-primary-emphasis">{tr('Level 7')}</p>
       </div>
     </div>
   )

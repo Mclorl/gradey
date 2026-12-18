@@ -1,7 +1,9 @@
+import type { CSSProperties } from 'react'
 import PixelLandscape, { ABOUT_LANDSCAPE } from '../components/PixelLandscape'
+import { tr, type Text } from '../lib/i18n'
 import { PageWrap } from '../components/ui'
 
-const DEVS = [
+const DEVS: { n: string; name: string; role: Text; roleColor: string; numColor: string; bg: string; text: Text; photo: string; fit: CSSProperties }[] = [
   {
     n: '01',
     name: 'Mc Lorenze Lachica',
@@ -46,7 +48,7 @@ const DEVS = [
     photo: '/assets/ed42ce69dfc72f5b.png',
     fit: { objectPosition: '50% 26%' },
   },
-] as const
+]
 
 export default function About() {
   return (
@@ -56,22 +58,22 @@ export default function About() {
         <PixelLandscape a={ABOUT_LANDSCAPE} opacity={0.75} />
 
         <div className="card-body position-relative py-5">
-          <span className="badge rounded-1 bg-warning eyebrow">About Gradey</span>
+          <span className="badge rounded-1 bg-warning eyebrow">{tr('About Gradey')}</span>
           <h1 className="mt-3">
-            Meet the developers
+            {tr('Meet the developers')}
             <br />
-            behind Gradey.
+            {tr('behind Gradey.')}
           </h1>
           <p className="about-lead mt-3 fs-6 text-body-secondary">
-            Gradey helps students track grades, organize their study journey, plan focus sessions, and see how far they’ve come.
+            {tr('Gradey helps students track grades, organize their study journey, plan focus sessions, and see how far they’ve come.')}
           </p>
         </div>
       </section>
 
       {/* Team Grid */}
       <section>
-        <h2 className="h1">Development team</h2>
-        <p className="mt-1 text-body-secondary">The people who design, build, and refine the tools you use to study.</p>
+        <h2 className="h1">{tr('Development team')}</h2>
+        <p className="mt-1 text-body-secondary">{tr('The people who design, build, and refine the tools you use to study.')}</p>
 
         <div className="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mt-1 anim-stagger">
           {DEVS.map((d) => (
@@ -86,9 +88,9 @@ export default function About() {
                 <div className="card-body">
                   <h3>{d.name}</h3>
                   <p className="small fw-semibold" style={{ color: d.roleColor }}>
-                    {d.role}
+                    {tr(d.role)}
                   </p>
-                  <p className="mt-2 text-body-secondary">{d.text}</p>
+                  <p className="mt-2 text-body-secondary">{tr(d.text)}</p>
                 </div>
               </article>
             </div>
@@ -101,9 +103,9 @@ export default function About() {
         <div className="card-body d-flex flex-column flex-sm-row align-items-sm-center gap-3 gap-sm-4">
           <img alt="" width={64} height={64} className="pixelated object-fit-contain" src="/assets/79acd26111a0a7b4.png" />
           <div>
-            <h3>Why we built Gradey</h3>
+            <h3>{tr('Why we built Gradey')}</h3>
             <p className="mt-1 text-body-secondary">
-              We wanted students to always know what to work on next, prove their real learning progress, and actually enjoy watching their effort compound across a semester.
+              {tr('We wanted students to always know what to work on next, prove their real learning progress, and actually enjoy watching their effort compound across a semester.')}
             </p>
           </div>
         </div>
@@ -111,7 +113,7 @@ export default function About() {
 
       <footer className="d-flex align-items-center justify-content-between pt-2 small text-body-tertiary">
         <span>Gradey® 2026</span>
-        <span>About Gradey</span>
+        <span>{tr('About Gradey')}</span>
       </footer>
     </PageWrap>
   )

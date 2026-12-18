@@ -1,3 +1,5 @@
+import type { Language } from './i18n'
+
 export type ClassId = 'fighter' | 'mage' | 'necromancer' | 'archer' | 'rogue' | 'paladin'
 export type Intensity = 'light' | 'medium' | 'heavy'
 export type CoverTheme = 'meadow' | 'frost' | 'ember' | 'starfall'
@@ -22,14 +24,14 @@ export interface Account {
   id: string
   username: string
   email: string
-  passwordHash: string
   createdAt: string
-  serverSynced?: boolean
 }
 
 export interface FileMeta {
   id: string
   name: string
+  /** A readable name the student gave the file, used in level titles. */
+  label?: string | null
   size: number
   type: string
   dataUrl?: string
@@ -134,15 +136,13 @@ export interface Settings {
   notifyAchievements: boolean
   notifyLowGrade: boolean
   desktopNotifications: boolean
-  emailNotifications: boolean
-  language: string
+  language: Language
   timeZone: string
   dateFormat: 'mdy-short' | 'mm/dd/yyyy' | 'dd/mm/yyyy' | 'yyyy-mm-dd'
   startupPage: 'home' | 'journey' | 'grades' | 'profile'
   completedDisplay: 'history' | 'strike'
   autoCalc: boolean
   autoCheckQuests: boolean
-  persistentTimer: boolean
   keyboardShortcuts: boolean
   confirmPrompts: boolean
   gradeSystem: 'percent' | 'gpa4' | 'ph'
@@ -188,35 +188,48 @@ export interface UserData {
   activeTrackId: string | null
   activity: Activity[]
   heatmap: Record<string, number>
+  /** Account ids. The server keeps these lists; changing them here saves nothing. */
   friends: string[]
   incoming: string[]
   outgoing: string[]
   questsDone: { date: string; ids: string[] }
   claimedAchievements: string[]
-  seenCosmetics: string[]
+  /** Achievements and costumes the student was already told about. */
   seenAchievementUnlocks: string[]
+  seenCosmetics: string[]
   settings: Settings
   lastActive: string
 }
 
+/** What other students can see of each other. */
+export interface StudentCard {
+  id: string
+  username: string
+  displayName: string
+  classId: ClassId | null
+  avatar: UserData['profile']['avatar']
+  level: number
+  exp: number
+  weeklyExp: number
+  streak: number
+  lastActiveAt: string
+}
+
+export interface FriendCircle {
+  friends: StudentCard[]
+  incoming: StudentCard[]
+  outgoing: StudentCard[]
+}
+
+/** What the server puts in a page. Its C# twin is PageProps in Models/ViewModels. */
 export interface MvcBootstrap {
-  initialPage?: Page | string
-  authMode?: 'signin' | 'signup'
-  initialTab?: string
-  dbConnected?: boolean
-  isAuthenticated?: boolean
-  forcedVariant?: number | null
-  redirectTo?: string
-  durationMs?: number
-  authUser?: {
-    id: string
-    username: string
-    email: string
-    nickname?: string | null
-    classSlug?: string | null
-    xp?: number
-    level?: number
-    createdAt?: string
-  } | null
-  stateJson?: string | null
+  initialPage: string
+  user: Account | null
+  workspace: UserData | null
+  authMode: 'signin' | 'signup' | null
+  returnUrl: string | null
+  initialTab: string | null
+  forcedVariant: number | null
+  redirectTo: string | null
+  durationMs: number | null
 }

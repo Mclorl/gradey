@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useUser } from '../lib/AppContext'
-import { achievements, COSMETIC_UNLOCKS, cosmeticKey, isCosmeticUnlocked, stats } from '../lib/game'
+import { achievements, newCosmetics, stats } from '../lib/game'
+import { tr, trn } from '../lib/i18n'
 import { PHASE_META, usePomodoro } from '../lib/PomodoroContext'
+import { canNotify, notify, reminders } from '../lib/reminders'
 import type { Page } from '../lib/types'
 import { AvatarBubble } from './Character'
 
@@ -68,13 +70,19 @@ function DropdownMenu({
   onPick,
   onClose,
   title,
+  empty,
+  className = '',
   currentPage,
 }: {
   items: MenuItem[]
   onPick: (i: MenuItem) => void
   onClose: () => void
   title: string
-  currentPage: Page
+  /** Shown when there are no items. */
+  empty?: string
+  className?: string
+  /** Marks the item of the open page. */
+  currentPage?: Page
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -97,18 +105,19 @@ function DropdownMenu({
       role="menu"
       data-bs-theme="dark"
       data-bs-popper="static"
-      className="dropdown-menu dropdown-menu-end show anim-dropdown-in"
+      className={`dropdown-menu dropdown-menu-end show anim-dropdown-in ${className}`}
     >
       <p className="dropdown-header eyebrow">{title}</p>
       <hr className="dropdown-divider" />
+      {items.length === 0 && <p className="px-3 py-2 small text-body-secondary">{empty}</p>}
       {primary.map((i) => (
         <button
           key={i.label}
           role="menuitem"
           type="button"
           onClick={() => onPick(i)}
-          className={`dropdown-item d-flex align-items-center justify-content-between ${
-            i.page === currentPage ? 'active' : ''
+          className={`dropdown-item text-wrap d-flex align-items-center justify-content-between ${
+            i.page && i.page === currentPage ? 'active' : ''
           } ${i.hideFrom ? `d-${i.hideFrom}-none` : ''}`}
         >
           <span>{i.label}</span>
@@ -142,42 +151,49 @@ export default function Nav({
   onNavigate: (p: Page) => void
   onLogout: () => void
 }) {
-  const { data, page } = useUser()
+  const { data, allData, page, toast } = useUser()
   const pomo = usePomodoro()
   const shown = useCountUp(data.exp)
   const s = stats(data.exp)
-  const [open, setOpen] = useState<'more' | 'avatar' | null>(null)
+  const [open, setOpen] = useState<'reminders' | 'more' | 'avatar' | null>(null)
 
   const pendingInvites = data.incoming.length
-  const claimableAchievements = achievements(data).filter((a) => a.earned && !a.claimed).length
-  const seenCos = new Set((data as any).seenCosmetics ?? [])
-  const newCosmetics = COSMETIC_UNLOCKS.filter((u) => isCosmeticUnlocked(data, u.kind, u.index) && !seenCos.has(cosmeticKey(u.kind, u.index))).length
-  const moreDot = pendingInvites > 0 || claimableAchievements > 0 || newCosmetics > 0
+  const claimable = achievements(allData).filter((a) => a.earned && !a.claimed).length
+  const costumes = newCosmetics(allData).length
+
+  const due = reminders(data, allData)
+  const desktop = data.settings.desktopNotifications
+  const dueIds = due.map((r) => r.id).join()
+  useEffect(() => {
+    notify(due, desktop && canNotify() ? undefined : toast)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dueIds, desktop])
+
   const pomoMm = String(Math.floor(pomo.left / 60)).padStart(2, '0')
   const pomoSs = String(pomo.left % 60).padStart(2, '0')
   const pomoMeta = PHASE_META[pomo.phase]
 
   const moreItems: MenuItem[] = [
-    { label: 'Home', page: 'home', hideFrom: 'xl' },
-    { label: 'Pomodoro Timer', action: 'pomodoro', hideFrom: 'lg' },
-    { label: 'Profile', page: 'profile', hideFrom: 'md' },
-    { label: 'Grades', page: 'grades', hideFrom: 'md' },
-    { label: 'Achievements', page: 'achievements', badge: claimableAchievements },
-    { label: 'Manage subjects', page: 'manage' },
-    { label: 'Customize character', page: 'customize', badge: newCosmetics },
-    { label: 'Friends & Leaderboard', page: 'friends', badge: pendingInvites },
-    { label: 'Settings', page: 'settings' },
-    { label: 'Help & Support', page: 'help', secondary: true },
-    { label: 'About Gradey', page: 'about', secondary: true },
-    { label: 'Log Out', action: 'logout', secondary: true },
+    { label: tr('Home'), page: 'home', hideFrom: 'xl' },
+    { label: tr('Pomodoro Timer'), action: 'pomodoro', hideFrom: 'lg' },
+    { label: tr('Profile'), page: 'profile', hideFrom: 'md' },
+    { label: tr('Grades'), page: 'grades', hideFrom: 'md' },
+    { label: tr('Achievements'), page: 'achievements', badge: claimable },
+    { label: tr('Manage subjects'), page: 'manage' },
+    { label: tr('Customize character'), page: 'customize', badge: costumes },
+    { label: tr('Friends & Leaderboard'), page: 'friends', badge: pendingInvites },
+    { label: tr('Settings'), page: 'settings' },
+    { label: tr('Help & Support'), page: 'help', secondary: true },
+    { label: tr('About Gradey'), page: 'about', secondary: true },
+    { label: tr('Log Out'), action: 'logout', secondary: true },
   ]
 
   const accountItems: MenuItem[] = [
-    { label: 'View Profile', page: 'profile' },
-    { label: 'Customize character', page: 'customize' },
-    { label: 'Settings', page: 'settings' },
-    { label: 'About Gradey', page: 'about', secondary: true },
-    { label: 'Log Out', action: 'logout', secondary: true },
+    { label: tr('View Profile'), page: 'profile' },
+    { label: tr('Customize character'), page: 'customize' },
+    { label: tr('Settings'), page: 'settings' },
+    { label: tr('About Gradey'), page: 'about', secondary: true },
+    { label: tr('Log Out'), action: 'logout', secondary: true },
   ]
 
   const pick = (i: MenuItem) => {
@@ -189,7 +205,7 @@ export default function Nav({
 
   return (
     <header className="navbar app-navbar sticky-top flex-nowrap gap-2 px-3 px-sm-4 px-xl-5">
-      <button type="button" onClick={() => onNavigate('home')} aria-label="Gradey home" className="navbar-brand btn border-0 p-0 m-0">
+      <button type="button" onClick={() => onNavigate('home')} aria-label={tr('Home')} className="navbar-brand btn border-0 p-0 m-0">
         <img
           src="/images/brand/gradey-wordmark.png"
           alt="Gradey"
@@ -209,7 +225,7 @@ export default function Nav({
             pomo.hasActiveSession ? 'd-lg-flex' : 'd-sm-flex'
           }`}
           aria-live="polite"
-          title={`Level ${s.level} · ${s.into}/${s.need} EXP to next level`}
+          title={tr('Level {n} · {into}/{need} EXP to next level', { n: s.level, into: s.into, need: s.need })}
         >
           <img alt="" src="/assets/d70eb.svg" width={20} height={20} />
           <span>
@@ -219,7 +235,7 @@ export default function Nav({
         </button>
 
         <NavButton className="d-none d-xl-block" active={page === 'home'} onClick={() => onNavigate('home')}>
-          Home
+          {tr('Home')}
         </NavButton>
 
         <NavButton className="btn-dark" active={page === 'journey'} onClick={() => onNavigate('journey')}>
@@ -231,7 +247,7 @@ export default function Nav({
           active={page === 'profile' || page === 'achievements'}
           onClick={() => onNavigate('profile')}
         >
-          Profile
+          {tr('Profile')}
         </NavButton>
 
         <NavButton
@@ -239,17 +255,25 @@ export default function Nav({
           active={page === 'grades' || page === 'manage'}
           onClick={() => onNavigate('grades')}
         >
-          Grades
+          {tr('Grades')}
         </NavButton>
 
         <button
           type="button"
           title={
             pomo.hasActiveSession
-              ? `${pomoMeta.label} · Round ${pomo.currentRound}${pomo.targetRounds ? ` of ${pomo.targetRounds}` : ' (∞)'}`
-              : 'Open Pomodoro Timer'
+              ? `${tr(pomoMeta.label)} · ${
+                  pomo.targetRounds
+                    ? tr('Round {n} of {total}', { n: pomo.currentRound, total: pomo.targetRounds })
+                    : tr('Round {n} · ∞', { n: pomo.currentRound })
+                }`
+              : tr('Open Pomodoro Timer')
           }
-          aria-label={pomo.hasActiveSession ? `${pomoMeta.label} ${pomoMm}:${pomoSs} — click to open timer` : 'Open Pomodoro Timer'}
+          aria-label={
+            pomo.hasActiveSession
+              ? tr('{phase} {time} — click to open timer', { phase: tr(pomoMeta.label), time: `${pomoMm}:${pomoSs}` })
+              : tr('Open Pomodoro Timer')
+          }
           onClick={pomo.openStandalone}
           className={`btn nav-btn align-items-center gap-2 ${
             pomo.hasActiveSession
@@ -275,10 +299,10 @@ export default function Nav({
           {pomo.hasActiveSession ? (
             <span>
               {pomo.finished ? (
-                `${pomoMeta.shortLabel} Done`
+                tr('{phase} Done', { phase: tr(pomoMeta.shortLabel) })
               ) : (
                 <>
-                  {pomo.phase !== 'focus' && <span className="d-none d-sm-inline">{pomoMeta.shortLabel} </span>}
+                  {pomo.phase !== 'focus' && <span className="d-none d-sm-inline">{tr(pomoMeta.shortLabel)} </span>}
                   {pomoMm}:{pomoSs}
                 </>
               )}
@@ -290,23 +314,59 @@ export default function Nav({
 
         <div className="dropdown">
           <NavButton
+            className="btn-light btn-icon position-relative"
+            label={trn(due.length, '{n} reminder', '{n} reminders')}
+            expanded={open === 'reminders'}
+            onClick={() => setOpen(open === 'reminders' ? null : 'reminders')}
+          >
+            <svg
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="flex-shrink-0"
+              aria-hidden
+            >
+              <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9" />
+              <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+            </svg>
+            {due.length > 0 && <span className="badge rounded-pill nav-count">{due.length}</span>}
+          </NavButton>
+          {open === 'reminders' && (
+            <DropdownMenu
+              title={tr('Reminders')}
+              className="reminder-menu"
+              empty={tr('Nothing needs your attention right now.')}
+              items={due.map((r) => ({ label: r.text, page: r.page }))}
+              onPick={pick}
+              onClose={() => setOpen(null)}
+            />
+          )}
+        </div>
+
+        <div className="dropdown">
+          <NavButton
             className="btn-warning btn-icon position-relative"
-            label="More options"
+            label={tr('More Options')}
             expanded={open === 'more'}
             onClick={() => setOpen(open === 'more' ? null : 'more')}
           >
             <img alt="" width={20} height={20} src="/assets/092ee.svg" />
-            {moreDot && <span className="nav-dot" />}
+            {pendingInvites + claimable + costumes > 0 && <span className="nav-dot" />}
           </NavButton>
           {open === 'more' && (
-            <DropdownMenu title="More Options" items={moreItems} onPick={pick} onClose={() => setOpen(null)} currentPage={page} />
+            <DropdownMenu title={tr('More Options')} items={moreItems} onPick={pick} onClose={() => setOpen(null)} currentPage={page} />
           )}
         </div>
 
         <div className="dropdown">
           <button
             type="button"
-            aria-label="Account menu"
+            aria-label={tr('Account')}
             aria-expanded={open === 'avatar'}
             onClick={() => setOpen(open === 'avatar' ? null : 'avatar')}
             className="btn border-0 p-0 d-flex align-items-center gap-1 rounded-pill"
@@ -328,7 +388,7 @@ export default function Nav({
             </svg>
           </button>
           {open === 'avatar' && (
-            <DropdownMenu title="Account" items={accountItems} onPick={pick} onClose={() => setOpen(null)} currentPage={page} />
+            <DropdownMenu title={tr('Account')} items={accountItems} onPick={pick} onClose={() => setOpen(null)} currentPage={page} />
           )}
         </div>
       </nav>

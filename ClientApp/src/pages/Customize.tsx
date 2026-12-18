@@ -1,111 +1,68 @@
-import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useState } from 'react'
 import { AmberLayers, Stage } from '../components/AmberBackdrop'
 import { BODY, CLOTHES, CharacterSprite, HAIR, LayerThumb, pick, type Pose } from '../components/Character'
+import CostumeReward from '../components/CostumeReward'
 import { Btn } from '../components/ui'
 import { log, useUser } from '../lib/AppContext'
-import { achievements, cosmeticKey, cosmeticUnlockText, isCosmeticUnlocked, type CosmeticKind } from '../lib/game'
+import { cosmeticKey, cosmeticSource, isCosmeticUnlocked, newCosmetics } from '../lib/game'
+import { tr, type Text } from '../lib/i18n'
 
-type Tab = 'body' | 'hair' | 'clothes'
 const LISTS = { body: BODY, hair: HAIR, clothes: CLOTHES }
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'body', label: 'Body' },
-  { id: 'hair', label: 'Hair' },
-  { id: 'clothes', label: 'Clothes' },
-]
+type Tab = keyof typeof LISTS
+
+const TABS: Record<Tab, Text> = { body: 'Body', hair: 'Hair', clothes: 'Clothes' }
+const POSES: Record<Pose, Text> = { idle: 'Idle', run: 'Run', jump: 'Jump' }
 
 export default function Customize() {
-  const { data, update, toast } = useUser()
-  const [draft, setDraft] = useState(data.profile.avatar)
+  const { data, allData, update, toast } = useUser()
+  const worn = data.profile.avatar
+  const unlocked = (kind: Tab, index: number) => kind === 'body' || isCosmeticUnlocked(allData, kind, index)
+
+  const [draft, setDraft] = useState(() => ({
+    ...worn,
+    hair: unlocked('hair', worn.hair) ? worn.hair : 0,
+    clothes: unlocked('clothes', worn.clothes) ? worn.clothes : 0,
+  }))
   const [tab, setTab] = useState<Tab>('body')
   const [pose, setPose] = useState<Pose>('idle')
-  const [reward, setReward] = useState<{ kind: CosmeticKind; index: number } | null>(null)
-  const [rewardQueue, setRewardQueue] = useState<{ kind: CosmeticKind; index: number }[] | null>(null)
 
-  const unlocked = (kind: Tab, index: number) => kind === 'body' || isCosmeticUnlocked(data, kind, index)
-
-  // If a selected cosmetic is locked (e.g. older save), keep draft usable by falling back to 0.
+  // Costumes unlocked since the last visit, shown one after the other.
+  const [rewards, setRewards] = useState(() => newCosmetics(allData))
   useEffect(() => {
-    setDraft((d) => ({
-      ...d,
-      hair: isCosmeticUnlocked(data, 'hair', d.hair) ? d.hair : 0,
-      clothes: isCosmeticUnlocked(data, 'clothes', d.clothes) ? d.clothes : 0,
-    }))
-  }, [data])
-
-  useEffect(() => {
-    // Capture unseen unlocks once, then mark them seen so the nav ping disappears when Customize is opened.
-    setRewardQueue((prev) => {
-      if (prev !== null) return prev
-      const seen = new Set(data.seenCosmetics ?? [])
-      const fresh = (['hair', 'clothes'] as CosmeticKind[]).flatMap((kind) =>
-        LISTS[kind]
-          .map((_, index) => ({ kind, index }))
-          .filter((c) => isCosmeticUnlocked(data, c.kind, c.index) && !seen.has(cosmeticKey(c.kind, c.index)) && cosmeticUnlockText(data, c.kind, c.index)),
-      )
-      if (fresh.length) {
-        update((d) => {
-          for (const c of fresh) {
-            const k = cosmeticKey(c.kind, c.index)
-            if (!d.seenCosmetics.includes(k)) d.seenCosmetics.push(k)
-          }
-        })
-      }
-      return fresh
-    })
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!rewards.length) return
+    const keys = rewards.map(cosmeticKey)
+    update((d) => void d.seenCosmetics.push(...keys.filter((k) => !d.seenCosmetics.includes(k))))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  useEffect(() => {
-    if (!reward && rewardQueue && rewardQueue[0]) setReward(rewardQueue[0])
-  }, [rewardQueue, reward])
-
-  const acknowledgeReward = () => {
-    if (!reward) return
-    setRewardQueue((q) => (q ?? []).filter((c) => !(c.kind === reward.kind && c.index === reward.index)))
-    setReward(null)
-  }
+  const reward = rewards[0]
+  const nextReward = () => setRewards((list) => list.slice(1))
 
   const list = LISTS[tab]
   const n = list.length
   const sel = ((draft[tab] % n) + n) % n
+  const sourceOf = (i: number) => (tab === 'body' ? null : cosmeticSource(allData, tab, i))
   const choose = (i: number) => {
-    if (!unlocked(tab, i)) {
-      toast(cosmeticUnlockText(data, tab as CosmeticKind, i) || 'This item is locked.')
-      return
-    }
+    const source = sourceOf(i)
+    if (source && !source.earned) return toast(tr('Unlock by completing: {achievement}', { achievement: source.name }))
     setDraft((a) => ({ ...a, [tab]: i }))
   }
-  const move = (delta: number) => {
-    for (let step = 1; step <= n; step++) {
-      const i = (sel + delta * step + n * 1000) % n
-      if (unlocked(tab, i)) {
-        choose(i)
-        return
-      }
-    }
+  /** Steps to the next costume that is not locked. */
+  const cycle = (delta: number) => {
+    let i = sel
+    do i = (i + delta + n) % n
+    while (!unlocked(tab, i))
+    choose(i)
   }
 
-  const changed =
-    draft.body !== data.profile.avatar.body ||
-    draft.hair !== data.profile.avatar.hair ||
-    draft.clothes !== data.profile.avatar.clothes
+  const changed = draft.body !== worn.body || draft.hair !== worn.hair || draft.clothes !== worn.clothes
 
   const save = () => {
-    if (!isCosmeticUnlocked(data, 'hair', draft.hair) || !isCosmeticUnlocked(data, 'clothes', draft.clothes)) {
-      toast('That costume is locked.')
-      return
-    }
     update((d) => {
       d.profile.avatar = draft
-      log(d, 'Restyled their character', 'profile')
+      log(d, tr('Restyled their character'), 'profile')
     })
-    toast('Character appearance saved')
+    toast(tr('Character appearance saved'))
   }
-
-  const rewardLayer = reward ? LISTS[reward.kind][reward.index] : null
-  const rewardAvatar = reward ? { ...data.profile.avatar, [reward.kind]: reward.index } : data.profile.avatar
-  const rewardUnlockText = reward ? cosmeticUnlockText(data, reward.kind, reward.index) : ''
 
   return (
     <div className="customize-page">
@@ -117,25 +74,27 @@ export default function Customize() {
 
       <div className="container-xxl position-relative vstack gap-4 px-3 px-sm-4 py-4 py-sm-5 anim-page-in">
         <div>
-          <p className="eyebrow">Wardrobe Studio</p>
-          <h1 className="mt-1">Customize character</h1>
+          <p className="eyebrow">{tr('Wardrobe Studio')}</p>
+          <h1 className="mt-1">{tr('Customize character')}</h1>
         </div>
 
         <div className="row g-4">
+          {/* Left: Live Animated Character Preview */}
           <div className="col-lg-4">
             <section className="card shadow">
               <div className="card-body vstack gap-3">
                 <div className="d-flex align-items-center justify-content-between gap-2">
-                  <span className="eyebrow">Preview</span>
+                  <span className="eyebrow">{tr('Preview')}</span>
                   <div className="nav nav-pills rounded-2 border bg-body-secondary p-1">
-                    {(['idle', 'run', 'jump'] as Pose[]).map((p) => (
+                    {(Object.keys(POSES) as Pose[]).map((p) => (
                       <button
                         key={p}
                         type="button"
+                        aria-pressed={pose === p}
                         onClick={() => setPose(p)}
-                        className={`nav-link px-2 py-1 small text-capitalize ${pose === p ? 'active' : ''}`}
+                        className={`nav-link px-2 py-1 small ${pose === p ? 'active' : ''}`}
                       >
-                        {p}
+                        {tr(POSES[p])}
                       </button>
                     ))}
                   </div>
@@ -145,80 +104,72 @@ export default function Customize() {
                   <CharacterSprite key={`${draft.body}-${draft.hair}-${draft.clothes}-${pose}`} avatar={draft} pose={pose} />
                 </div>
 
+                {/* Prev / Next arrows + current selection */}
                 <div className="d-flex align-items-center justify-content-between gap-3">
-                  <button type="button" aria-label="Previous option" onClick={() => move(-1)} className="btn btn-light btn-lg btn-icon fs-5">
-                    ‹
+                  <button type="button" aria-label={tr('Previous option')} onClick={() => cycle(-1)} className="btn btn-light btn-lg btn-icon fs-5">
+                    ←
                   </button>
                   <div className="overflow-hidden text-center">
                     <p className="fw-bold text-truncate">{list[sel].name}</p>
                     <p className="small text-body-tertiary">
-                      {tab[0].toUpperCase() + tab.slice(1)} • {sel + 1} of {n}
+                      {tr('{part} · {n} of {total}', { part: tr(TABS[tab]), n: sel + 1, total: n })}
                     </p>
                   </div>
-                  <button type="button" aria-label="Next option" onClick={() => move(1)} className="btn btn-light btn-lg btn-icon fs-5">
-                    ›
+                  <button type="button" aria-label={tr('Next option')} onClick={() => cycle(1)} className="btn btn-light btn-lg btn-icon fs-5">
+                    →
                   </button>
                 </div>
 
                 <div className="row row-cols-3 g-2 border-top pt-2 text-center small">
-                  <div className="col">
-                    <div className="rounded-2 bg-body-secondary p-2">
-                      <p className="fw-semibold text-primary-emphasis">Body</p>
-                      <p className="fw-bold text-truncate">{pick(BODY, draft.body).name}</p>
+                  {(Object.keys(TABS) as Tab[]).map((t) => (
+                    <div key={t} className="col">
+                      <div className="rounded-2 bg-body-secondary p-2">
+                        <p className="fw-semibold text-primary-emphasis">{tr(TABS[t])}</p>
+                        <p className="fw-bold text-truncate">{pick(LISTS[t], draft[t]).name}</p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="col">
-                    <div className="rounded-2 bg-body-secondary p-2">
-                      <p className="fw-semibold text-primary-emphasis">Hair</p>
-                      <p className="fw-bold text-truncate">{pick(HAIR, draft.hair).name}</p>
-                    </div>
-                  </div>
-                  <div className="col">
-                    <div className="rounded-2 bg-body-secondary p-2">
-                      <p className="fw-semibold text-primary-emphasis">Clothes</p>
-                      <p className="fw-bold text-truncate">{pick(CLOTHES, draft.clothes).name}</p>
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
             </section>
           </div>
 
+          {/* Right: Wardrobe Selector Panel */}
           <div className="col-lg-8">
             <section className="card shadow">
               <div className="card-body vstack gap-3">
+                {/* Category Tabs */}
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 border-bottom pb-3">
                   <div className="d-flex flex-wrap gap-2">
-                    {TABS.map((t) => {
-                      const active = tab === t.id
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setTab(t.id)}
-                          className={`btn ${active ? 'btn-quest' : 'btn-light'}`}
-                        >
-                          {t.label}
-                        </button>
-                      )
-                    })}
+                    {(Object.keys(TABS) as Tab[]).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={tab === t}
+                        onClick={() => setTab(t)}
+                        className={`btn ${tab === t ? 'btn-quest' : 'btn-light'}`}
+                      >
+                        {tr(TABS[t])}
+                      </button>
+                    ))}
                   </div>
-                  <span className="text-body-tertiary">{n} styles</span>
+                  <span className="text-body-tertiary">
+                    {tr('{n} of {total} styles unlocked', { n: list.filter((_, i) => unlocked(tab, i)).length, total: n })}
+                  </span>
                 </div>
 
+                {/* Clean Wardrobe Grid */}
                 <div className="row row-cols-2 row-cols-sm-3 row-cols-md-4 g-3">
                   {list.map((item, i) => {
                     const on = i === sel
-                    const locked = !unlocked(tab, i)
-                    const tip = locked ? cosmeticUnlockText(data, tab as CosmeticKind, i) : item.name
+                    const source = sourceOf(i)
+                    const locked = source != null && !source.earned
                     return (
                       <div key={item.name} className="col">
                         <button
                           type="button"
                           aria-pressed={on}
-                          aria-label={tip}
-                          title={tip}
+                          title={locked ? tr('Unlock by completing: {achievement}', { achievement: source.name }) : item.name}
                           onClick={() => choose(i)}
                           className={`wardrobe-option w-100 ${locked ? 'is-locked' : ''}`}
                         >
@@ -235,18 +186,21 @@ export default function Customize() {
                             )}
                           </span>
                           <span className="small fw-semibold">{item.name}</span>
-                          {locked && <span className="wardrobe-unlock-hint">{cosmeticUnlockText(data, tab as CosmeticKind, i).replace('Unlock by completing: ', 'Unlock: ')}</span>}
+                          {locked && <span className="wardrobe-unlock-hint">{tr('Unlock: {achievement}', { achievement: source.name })}</span>}
                         </button>
                       </div>
                     )
                   })}
                 </div>
 
+                {/* Footer Actions */}
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 border-top pt-3">
-                  <Btn v="ghost" disabled={!changed} onClick={() => setDraft(data.profile.avatar)}>
-                    Reset changes
+                  <Btn v="ghost" disabled={!changed} onClick={() => setDraft(worn)}>
+                    {tr('Reset changes')}
                   </Btn>
-                  <Btn onClick={save}>Save appearance</Btn>
+                  <Btn disabled={!changed} onClick={save}>
+                    {tr('Save appearance')}
+                  </Btn>
                 </div>
               </div>
             </section>
@@ -254,44 +208,26 @@ export default function Customize() {
         </div>
       </div>
 
-      {reward && rewardLayer &&
-        createPortal(
-          <div className="modal d-block anim-backdrop-in" onMouseDown={(e) => e.target === e.currentTarget && acknowledgeReward()}>
-            <div className="modal-dialog modal-dialog-centered modal-narrow">
-              <div role="dialog" aria-modal="true" className="modal-content reward-card anim-card-pop">
-                <div className="modal-body text-center">
-                  <span className="reward-ribbon font-zilla">NEW COSTUME UNLOCKED</span>
-                  <div className="cosmetic-reward-stage mt-4 mx-auto">
-                    <CharacterSprite avatar={rewardAvatar} pose="idle" className="reward-sprite" />
-                  </div>
-                  <h3 className="mt-3">{rewardLayer.name}</h3>
-                  <p className="mt-1 text-body-secondary">
-                    {reward.kind === 'hair' ? 'New hair style' : 'New clothing'} unlocked for your avatar.
-                  </p>
-                  <p className="small text-body-tertiary mt-2">{rewardUnlockText.replace('Unlock by completing: ', 'Unlocked by completing: ')}</p>
-                  <div className="d-flex gap-2 mt-4">
-                    <Btn
-                      v="ghost"
-                      className="flex-fill"
-                      onClick={() => {
-                        const r = reward
-                        acknowledgeReward()
-                        if (r) {
-                          setTab(r.kind)
-                          setDraft((d) => ({ ...d, [r.kind]: r.index }))
-                        }
-                      }}
-                    >
-                      Try it on
-                    </Btn>
-                    <Btn className="flex-fill" onClick={acknowledgeReward}>Awesome!</Btn>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {reward && (
+        <CostumeReward key={cosmeticKey(reward)} cosmetic={reward} onClose={nextReward}>
+          <div className="d-flex gap-2 mt-4">
+            <Btn
+              v="ghost"
+              className="flex-fill"
+              onClick={() => {
+                setTab(reward.kind)
+                setDraft((d) => ({ ...d, [reward.kind]: reward.index }))
+                nextReward()
+              }}
+            >
+              {tr('Try it on')}
+            </Btn>
+            <Btn className="flex-fill" onClick={nextReward}>
+              {tr('Awesome!')}
+            </Btn>
+          </div>
+        </CostumeReward>
+      )}
     </div>
   )
 }

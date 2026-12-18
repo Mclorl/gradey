@@ -1,70 +1,30 @@
-using System.Text.Json;
 using Gradey.Models.ViewModels;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Gradey.Controllers;
 
+[AllowAnonymous]
 public class LoadingController : Controller
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-    };
-
     [HttpGet("/Loading")]
-    public IActionResult Index(int? variant = null, string? to = null, int? durationMs = null)
-    {
-        return RenderLoading(variant, to, durationMs);
-    }
+    public IActionResult Index(int? variant = null, string? to = null, int? durationMs = null) => Loading(variant, to, durationMs);
 
     [HttpGet("/Loading/Var1")]
-    public IActionResult Var1(string? to = null, int? durationMs = null)
-    {
-        return RenderLoading(1, to, durationMs);
-    }
+    public IActionResult Var1(string? to = null, int? durationMs = null) => Loading(1, to, durationMs);
 
     [HttpGet("/Loading/Var2")]
-    public IActionResult Var2(string? to = null, int? durationMs = null)
+    public IActionResult Var2(string? to = null, int? durationMs = null) => Loading(2, to, durationMs);
+
+    private IActionResult Loading(int? variant, string? to, int? durationMs) => View("Index", new ReactPageViewModel
     {
-        return RenderLoading(2, to, durationMs);
-    }
-
-    private IActionResult RenderLoading(int? variant, string? to, int? durationMs)
-    {
-        var safeTarget = !string.IsNullOrWhiteSpace(to) && Url.IsLocalUrl(to)
-            ? to
-            : "/Dashboard";
-
-        var props = new
+        Title = "Getting Things Ready… — Gradey",
+        Props = new PageProps
         {
-            forcedVariant = variant is 1 or 2 ? variant : (int?)null,
-            redirectTo = safeTarget,
-            durationMs = durationMs is >= 800 and <= 15000 ? durationMs.Value : 2800,
-            nickname = HttpContext.Session.GetString("PreviewNickname"),
-            urls = new
-            {
-                var1 = "/Loading/Var1",
-                var2 = "/Loading/Var2",
-                dashboard = "/Dashboard",
-                classSelection = "/ClassSelection",
-                home = "/",
-            },
-        };
-
-        var title = variant switch
-        {
-            1 => "Loading (Variant 1) — Gradey",
-            2 => "Loading (Variant 2) — Gradey",
-            _ => "Getting Things Ready… — Gradey",
-        };
-
-        var model = new ReactPageViewModel
-        {
-            Title = title,
-            PageName = "loading",
-            PropsJson = JsonSerializer.Serialize(props, JsonOptions),
-        };
-
-        return View("Index", model);
-    }
+            InitialPage = "loading",
+            ForcedVariant = variant is 1 or 2 ? variant : null,
+            RedirectTo = Url.IsLocalUrl(to) ? to : "/Home",
+            DurationMs = durationMs is >= 800 and <= 15000 ? durationMs : 2800,
+        },
+    });
 }

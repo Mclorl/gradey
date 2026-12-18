@@ -1,19 +1,24 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CharacterSprite, CLOTHES, HAIR } from '../components/Character'
+import CostumeReward from '../components/CostumeReward'
 import { Btn, Card, CountPill, PageWrap, Progress } from '../components/ui'
 import { grantExp, log, useUser } from '../lib/AppContext'
-import { achievements, cosmeticUnlockFor, cosmeticUnlockText, isCosmeticUnlocked, type Achievement, type CosmeticKind } from '../lib/game'
+import { achievements, cosmeticKey, cosmeticOf, type Achievement } from '../lib/game'
+import { tr, type Text } from '../lib/i18n'
 
-type Filter = 'all' | 'completed' | 'progress' | 'locked'
+const FILTERS = { all: 'All', completed: 'Completed', progress: 'In Progress', locked: 'Locked' } satisfies Record<string, Text>
+type Filter = keyof typeof FILTERS
 
+/** Reusable Figma-aligned Achievements Grid (used on both /Achievements and Profile -> Achievements tab). */
 export function AchievementsBoard() {
   const { allData, update, toast } = useUser()
   const [filter, setFilter] = useState<Filter>('all')
-  const [rewardModal, setRewardModal] = useState<Achievement | null>(null)
-  const [cosmeticReward, setCosmeticReward] = useState<{ kind: CosmeticKind; index: number; achievementName: string } | null>(null)
+  const [reward, setReward] = useState<Achievement | null>(null)
+  const closeReward = () => setReward(null)
+
   const all = achievements(allData)
   const completedCount = all.filter((a) => a.earned).length
+  const costume = reward && cosmeticOf(reward.id)
 
   const filtered = all.filter((a) => {
     if (filter === 'completed') return a.earned
@@ -23,71 +28,83 @@ export function AchievementsBoard() {
   })
 
   const toggleShowcase = (a: Achievement) => {
-    if (!a.earned) return
-    update((d) => {
-      const sc = d.profile.showcase
-      if (sc.includes(a.id)) d.profile.showcase = sc.filter((x) => x !== a.id)
-      else if (sc.length < 3) sc.push(a.id)
-      else toast('You can pin up to 3 badges on your Profile showcase.')
-    })
+    const pins = allData.profile.showcase
+    const pinned = pins.includes(a.id)
+    if (!pinned && pins.length >= 3) return toast(tr('You can pin up to 3 badges on your Profile showcase.'))
+    update((d) => void (d.profile.showcase = pinned ? pins.filter((x) => x !== a.id) : [...pins, a.id]))
   }
 
   const claimReward = (a: Achievement) => {
     if (!a.earned || a.claimed) return
-    const cosmeticForAchievement = (['hair', 'clothes'] as CosmeticKind[]).flatMap((kind) =>
-      (kind === 'hair' ? HAIR : CLOTHES).map((_, index) => ({ kind, index, rule: cosmeticUnlockFor(kind, index) })),
-    ).find((c) => c.rule?.achievementIds.includes(a.id) && isCosmeticUnlocked(allData, c.kind, c.index))
     update((d) => {
-      if (!d.claimedAchievements.includes(a.id)) {
-        d.claimedAchievements.push(a.id)
-        grantExp(d, a.expReward, `Achievement: ${a.name}`)
-        log(d, `Claimed achievement reward: ${a.name} (+${a.expReward} EXP)`, 'profile')
-      }
-      const seenA = d.seenAchievementUnlocks ?? (d.seenAchievementUnlocks = [])
-      if (!seenA.includes(a.id)) seenA.push(a.id)
+      if (d.claimedAchievements.includes(a.id)) return
+      d.claimedAchievements.push(a.id)
+      if (!d.seenAchievementUnlocks.includes(a.id)) d.seenAchievementUnlocks.push(a.id)
+      const unlocked = cosmeticOf(a.id)
+      if (unlocked && !d.seenCosmetics.includes(cosmeticKey(unlocked))) d.seenCosmetics.push(cosmeticKey(unlocked))
+      grantExp(d, a.expReward, tr('Achievement: {name}', { name: a.name }))
+      log(d, tr('Claimed achievement reward “{name}” (+{exp} EXP)', { name: a.name, exp: a.expReward }), 'profile')
     })
-    setRewardModal(a)
-    if (cosmeticForAchievement) setCosmeticReward({ kind: cosmeticForAchievement.kind, index: cosmeticForAchievement.index, achievementName: a.name })
+    setReward(a)
   }
-
-  const cosmeticLayer = cosmeticReward ? (cosmeticReward.kind === 'hair' ? HAIR[cosmeticReward.index] : CLOTHES[cosmeticReward.index]) : null
-  const cosmeticAvatar = cosmeticReward ? { ...allData.profile.avatar, [cosmeticReward.kind]: cosmeticReward.index } : allData.profile.avatar
-  const cosmeticText = cosmeticReward ? cosmeticUnlockText(allData, cosmeticReward.kind, cosmeticReward.index) : ''
 
   return (
     <>
       <Card>
+        {/* Heading + Completion summary (Figma #507:217) */}
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
           <div>
-            <h2>Achievements</h2>
-            <p className="text-body-secondary">Track your milestones, claim bonus EXP, and pin badges to your profile.</p>
+            <h2>{tr('Achievements')}</h2>
+            <p className="text-body-secondary">{tr('Track your milestones, claim bonus EXP, and pin badges to your profile.')}</p>
           </div>
-          <CountPill>{completedCount} of {all.length} completed</CountPill>
+          <CountPill>{tr('{done} of {total} completed', { done: completedCount, total: all.length })}</CountPill>
         </div>
 
+        {/* Filter bar (Figma #507:224) */}
         <div className="d-flex flex-wrap gap-2 mt-3">
-          {([['all','All'],['completed','Completed'],['progress','In Progress'],['locked','Locked']] as const).map(([id,label]) => (
-            <button key={id} type="button" onClick={() => setFilter(id)} className={`btn btn-sm rounded-pill ${filter === id ? 'btn-dark' : 'btn-light'}`}>
-              {label}
+          {(Object.keys(FILTERS) as Filter[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+              className={`btn btn-sm rounded-pill ${filter === id ? 'btn-dark' : 'btn-light'}`}
+            >
+              {tr(FILTERS[id])}
             </button>
           ))}
         </div>
 
+        {/* 2-Column Achievement Grid (Figma #507:233) */}
         <div className="row row-cols-1 row-cols-md-2 g-3 mt-2 anim-stagger">
           {filtered.length === 0 && (
-            <div className="col-md-12"><div className="empty-state py-5 text-body-tertiary">No achievements in this category yet.</div></div>
+            <div className="col-md-12">
+              <div className="empty-state py-5 text-body-tertiary">{tr('No achievements in this category yet.')}</div>
+            </div>
           )}
+
           {filtered.map((a) => {
             const pct = Math.min(100, Math.round((a.current / Math.max(1, a.target)) * 100))
             const pinned = allData.profile.showcase.includes(a.id)
             const ready = a.earned && !a.claimed
             return (
               <div key={a.id} className="col">
-                <div className={`achievement d-flex flex-column gap-3 h-100 p-3 gradey-card-hover ${a.earned ? 'achievement-earned' : ''} ${ready ? 'achievement-claimable' : ''}`}>
+                <div
+                  className={`achievement d-flex flex-column gap-3 h-100 p-3 gradey-card-hover ${a.earned ? 'achievement-earned' : ''} ${
+                    ready ? 'achievement-claimable' : ''
+                  }`}
+                >
                   <div className="d-flex align-items-start gap-3">
                     <span className="icon-tile border position-relative">
-                      <img alt="" src={a.icon} width={40} height={40} className="pixelated object-fit-contain" style={{ filter: a.earned ? undefined : 'grayscale(1) opacity(0.55)' }} />
-                      {ready && <span className="achievement-ready-dot" aria-label="Ready to claim" />}
+                      <img
+                        alt=""
+                        src={a.icon}
+                        width={40}
+                        height={40}
+                        className="pixelated object-fit-contain"
+                        style={{ filter: a.earned ? undefined : 'grayscale(1) opacity(0.55)' }}
+                      />
+                      {ready && <span className="achievement-ready-dot" role="img" aria-label={tr('Ready to claim')} />}
                     </span>
                     <div className="flex-grow-1">
                       <div className="d-flex align-items-start justify-content-between gap-2">
@@ -98,26 +115,42 @@ export function AchievementsBoard() {
                     </div>
                   </div>
 
+                  {/* Progress bar */}
                   <div>
                     <div className="d-flex align-items-center justify-content-between small fw-semibold">
-                      <span className={a.earned ? 'text-success' : 'text-primary-emphasis'}>{a.earned ? 'Completed' : a.current > 0 ? 'In progress' : 'Locked'}</span>
-                      <span>{a.current}/{a.target}</span>
+                      <span className={a.earned ? 'text-success' : 'text-primary-emphasis'}>
+                        {a.earned ? tr('Completed') : a.current > 0 ? tr('In Progress') : tr('Locked')}
+                      </span>
+                      <span>
+                        {a.current}/{a.target}
+                      </span>
                     </div>
-                    <Progress sheen value={pct} label={`${a.name} progress`} color={a.earned ? '#286947' : undefined} className="mt-1" />
+                    <Progress
+                      sheen
+                      value={pct}
+                      label={tr('{name} progress', { name: a.name })}
+                      color={a.earned ? '#286947' : undefined}
+                      className="mt-1"
+                    />
                   </div>
 
+                  {/* Actions */}
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-auto">
                     {a.earned ? (
                       <>
-                        <Btn v={pinned ? 'dark' : 'ghost'} size="sm" onClick={() => toggleShowcase(a)}>{pinned ? 'Pinned to Profile' : 'Pin to Profile'}</Btn>
+                        <Btn v={pinned ? 'dark' : 'ghost'} size="sm" onClick={() => toggleShowcase(a)}>
+                          {pinned ? tr('★ Pinned to Profile') : tr('Pin to Profile')}
+                        </Btn>
                         {a.claimed ? (
-                          <span className="badge badge-lg bg-body-secondary text-body-secondary">Reward Claimed ✓</span>
+                          <span className="badge badge-lg bg-body-secondary text-body-secondary">{tr('Reward Claimed ✓')}</span>
                         ) : (
-                          <Btn size="sm" className="achievement-claim-btn" onClick={() => claimReward(a)}>Claim +{a.expReward} EXP</Btn>
+                          <Btn size="sm" className="achievement-claim-btn" onClick={() => claimReward(a)}>
+                            {tr('Claim +{exp} EXP', { exp: a.expReward })}
+                          </Btn>
                         )}
                       </>
                     ) : (
-                      <span className="small text-body-tertiary">Keep studying to unlock this milestone.</span>
+                      <span className="small text-body-tertiary">{tr('Keep studying to unlock this milestone.')}</span>
                     )}
                   </div>
                 </div>
@@ -127,66 +160,34 @@ export function AchievementsBoard() {
         </div>
       </Card>
 
+      {reward && costume && (
+        <CostumeReward cosmetic={costume} onClose={closeReward}>
+          <span className="badge badge-lg rounded-pill reward-exp mt-3">{tr('★ +{exp} EXP Added', { exp: reward.expReward })}</span>
+          <Btn className="w-100 mt-4" onClick={closeReward}>
+            {tr('Awesome!')}
+          </Btn>
+        </CostumeReward>
+      )}
 
-      {rewardModal && !cosmeticReward &&
+      {/* Reward Unlocked modal (inspired by Figma Slide 16:9 - 1 #481:224) */}
+      {reward &&
+        !costume &&
         createPortal(
-          <div className="modal d-block anim-backdrop-in" onMouseDown={(e) => e.target === e.currentTarget && setRewardModal(null)}>
+          <div className="modal d-block anim-backdrop-in" onMouseDown={(e) => e.target === e.currentTarget && closeReward()}>
             <div className="modal-dialog modal-dialog-centered modal-narrow">
-              <div role="dialog" aria-modal="true" className="modal-content reward-card anim-card-pop">
+              <div role="dialog" aria-modal="true" aria-label={reward.name} className="modal-content reward-card anim-card-pop">
                 <div className="modal-body text-center">
-                  <span className="reward-ribbon font-zilla">REWARD UNLOCKED</span>
+                  <span className="reward-ribbon font-zilla">{tr('REWARD UNLOCKED')}</span>
                   <div className="mt-4">
                     <span className="icon-tile icon-tile-lg border bg-primary-subtle">
-                      <img alt="" src={rewardModal.icon} width={64} height={64} className="pixelated object-fit-contain" />
+                      <img alt="" src={reward.icon} width={64} height={64} className="pixelated object-fit-contain" />
                     </span>
                   </div>
-                  <h3 className="mt-3">{rewardModal.name}</h3>
-                  <p className="mt-1 text-body-secondary">{rewardModal.desc}</p>
-                  <span className="badge badge-lg rounded-pill reward-exp mt-3">+{rewardModal.expReward} EXP Added</span>
-                  <Btn className="w-100 mt-4" onClick={() => setRewardModal(null)}>Awesome!</Btn>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
-
-      {cosmeticReward && cosmeticLayer &&
-        createPortal(
-          <div
-            className="modal d-block anim-backdrop-in"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) {
-                setCosmeticReward(null)
-                setRewardModal(null)
-              }
-            }}
-          >
-            <div className="modal-dialog modal-dialog-centered modal-narrow">
-              <div role="dialog" aria-modal="true" className="modal-content reward-card anim-card-pop">
-                <div className="modal-body text-center">
-                  <span className="reward-ribbon font-zilla">NEW COSTUME UNLOCKED</span>
-                  <div className="cosmetic-reward-stage mt-4 mx-auto">
-                    <CharacterSprite avatar={cosmeticAvatar} pose="idle" className="reward-sprite" />
-                  </div>
-                  <h3 className="mt-3">{cosmeticLayer.name}</h3>
-                  <p className="mt-1 text-body-secondary">
-                    {cosmeticReward.kind === 'hair' ? 'New hair style' : 'New clothing'} unlocked for your avatar.
-                  </p>
-                  <p className="small text-body-tertiary mt-2">
-                    {cosmeticText.replace('Unlock by completing: ', 'Unlocked by completing: ') || `Achievement: ${cosmeticReward.achievementName}`}
-                  </p>
-                  {rewardModal && (
-                    <span className="badge badge-lg rounded-pill reward-exp mt-3">+{rewardModal.expReward} EXP Added</span>
-                  )}
-                  <Btn
-                    className="w-100 mt-4"
-                    onClick={() => {
-                      setCosmeticReward(null)
-                      setRewardModal(null)
-                    }}
-                  >
-                    Awesome!
+                  <h3 className="mt-3">{reward.name}</h3>
+                  <p className="mt-1 text-body-secondary">{reward.desc}</p>
+                  <span className="badge badge-lg rounded-pill reward-exp mt-3">{tr('★ +{exp} EXP Added', { exp: reward.expReward })}</span>
+                  <Btn className="w-100 mt-4" onClick={closeReward}>
+                    {tr('Awesome!')}
                   </Btn>
                 </div>
               </div>

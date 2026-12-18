@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { CharacterSprite } from '../components/Character'
 import { ClassIcon } from '../components/ClassArt'
+import FileLabelInput from '../components/FileLabelInput'
 import PixelLandscape, { HOME_LANDSCAPE } from '../components/PixelLandscape'
 import { Btn, Card, Check, Progress } from '../components/ui'
 import { grantExp, log, useUser } from '../lib/AppContext'
-import { today, uid } from '../lib/db'
-import { toFileMetas } from '../lib/files'
+import { formatDate, today } from '../lib/dates'
+import { uid } from '../lib/db'
+import { fileKey, toFileMetas, type FileLabels } from '../lib/files'
 import {
   className,
   dailyQuests,
   DEFAULT_LEVELS,
-  formatDate,
   formatGrade,
   generateTrack,
+  INTENSITIES,
   sortTodos,
   stats,
   streak,
@@ -22,6 +24,7 @@ import {
   type Suggestion,
 } from '../lib/game'
 import { usePomodoro, expForFocusSeconds } from '../lib/PomodoroContext'
+import { tr, trn, type Text } from '../lib/i18n'
 import type { Page } from '../lib/types'
 import SuggestionsModal from '../modals/SuggestionsModal'
 import { AddTaskModal, FilterModal, HistoryModal } from '../modals/TodoModals'
@@ -30,7 +33,7 @@ function StreakPill({ days }: { days: number }) {
   return (
     <span className="badge rounded-pill streak-badge">
       <img alt="" width={12} height={14} src="/assets/f758d2d3b5077dc8.svg" />
-      {days}-Day Streak
+      {tr('{n}-Day Streak', { n: days })}
     </span>
   )
 }
@@ -68,13 +71,13 @@ function JourneyHeroRow() {
             <div>
               <div className="d-flex align-items-baseline justify-content-between gap-2">
                 <span className="fw-semibold">
-                  Level {s.level} {className(data.profile.classId)}
+                  {tr('Level {n}', { n: s.level })} {className(data.profile.classId)}
                 </span>
                 <span className="small text-body-secondary">
                   {s.into} / {s.need} XP
                 </span>
               </div>
-              <Progress sheen value={pct} label="EXP to next level" className="mt-2 mb-3" />
+              <Progress sheen value={pct} label={tr('EXP to next level')} className="mt-2 mb-3" />
               <div className="d-flex align-items-center justify-content-between">
                 <StreakPill days={streak(data.heatmap)} />
                 <span className="small text-body-secondary">
@@ -91,8 +94,8 @@ function JourneyHeroRow() {
         <div className="card h-100">
           <div className="card-body d-flex flex-column justify-content-center">
             <div className="d-flex align-items-baseline justify-content-between gap-3">
-              <p className="h5">Your Gradey Journey</p>
-              <p className="small fw-semibold text-primary-emphasis">{remaining} XP to next level</p>
+              <p className="h5">{tr('Your Gradey Journey')}</p>
+              <p className="small fw-semibold text-primary-emphasis">{tr('{n} XP to next level', { n: remaining })}</p>
             </div>
 
             <div aria-hidden className="pixel-road my-3">
@@ -120,8 +123,8 @@ function JourneyHeroRow() {
             </div>
 
             <div className="d-flex align-items-center justify-content-between eyebrow">
-              <span>Level {s.level}</span>
-              <span>Level {s.level + 1}</span>
+              <span>{tr('Level {n}', { n: s.level })}</span>
+              <span>{tr('Level {n}', { n: s.level + 1 })}</span>
             </div>
           </div>
         </div>
@@ -130,10 +133,13 @@ function JourneyHeroRow() {
   )
 }
 
+const STEPS: Text[] = ['Subject', 'Materials', 'Your Track']
+
 function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void }) {
   const { data, allData, archive, update, toast } = useUser()
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
+  const [labels, setLabels] = useState<FileLabels>({})
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -142,33 +148,33 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
 
   const create = async () => {
     const raw = text.trim()
-    if (!raw) return toast('Type a subject or topic first')
+    if (!raw) return toast(tr('Type a subject or topic first'))
     const [subjPart, ...rest] = raw.split(/\s+[—–-]\s+/)
     const topic = rest.join(' — ').trim() || subjPart
     const key = subjPart.trim().toLowerCase()
     const s = data.subjects.find((x) => x.name.toLowerCase() === key || x.code.toLowerCase() === key)
-    if (!s && archive) return toast(`“${subjPart}” isn’t a subject in ${archive.label}.`)
+    if (!s && archive) return toast(tr('“{subject}” isn’t a subject in {semester}.', { subject: subjPart, semester: archive.label }))
     if (!s) {
-      toast(`“${subjPart}” isn’t one of your subjects yet. Add it first, then create the journey.`)
+      toast(tr('“{subject}” isn’t one of your subjects yet. Add it first, then create the journey.', { subject: subjPart }))
       sessionStorage.setItem('gradey:open-add-subject', '1')
       onNavigate('manage')
       return
     }
 
     setBusy(true)
-    const metas = await toFileMetas(files)
+    const metas = await toFileMetas(files, labels)
     update((d) => {
-      const track = generateTrack(s, topic, files, DEFAULT_LEVELS, d.tracks.map((t) => t.mapIndex))
+      const track = generateTrack(s, topic, metas, DEFAULT_LEVELS, d.tracks.map((t) => t.mapIndex))
       track.materials = metas
       d.tracks.push(track)
       d.activeTrackId = track.id
-      log(d, `Created a Gradey Journey for ${s.name}: ${track.topic}`, 'journey')
-      if (allData.tracks.length === 0) grantExp(d, 1, 'First journey created')
+      log(d, tr('Created a Gradey Journey for {subject}: {topic}', { subject: s.name, topic: track.topic }), 'journey')
+      if (allData.tracks.length === 0) grantExp(d, 1, tr('First journey created'))
     })
 
     setBusy(false)
     setDone(true)
-    toast('Your new Gradey Journey is ready!')
+    toast(tr('Your new Gradey Journey is ready!'))
     if (metas.length) sessionStorage.setItem('gradey:show-materials', '1')
     setTimeout(() => onNavigate('journey'), 650)
   }
@@ -178,34 +184,25 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
       <PixelLandscape a={HOME_LANDSCAPE} opacity={0.7} />
 
       <div className="card-body position-relative vstack gap-3">
-        {/* Top nameplate + 3 step badges */}
-        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-          <span data-bs-theme="dark" className="badge rounded-1 bg-dark eyebrow text-wrap text-start">
-            Gradey AI · Your Study Companion
-          </span>
-          <div className="d-flex flex-wrap align-items-center gap-2">
-            {[
-              ['01', 'Subject', steps[0]],
-              ['02', 'Materials', steps[1]],
-              ['03', 'Your Track', steps[2]],
-            ].map(([n, lbl, on]) => (
-              <span
-                key={n as string}
-                className={`badge rounded-1 border text-uppercase ${
-                  on ? 'border-primary bg-primary text-body' : 'bg-body-secondary text-body-secondary'
-                }`}
-              >
-                {n} {lbl}
-              </span>
-            ))}
-          </div>
+        {/* 3 step badges */}
+        <div className="d-flex flex-wrap align-items-center justify-content-end gap-2">
+          {STEPS.map((step, i) => (
+            <span
+              key={step}
+              className={`badge rounded-1 border text-uppercase ${
+                steps[i] ? 'border-primary bg-primary text-body' : 'bg-body-secondary text-body-secondary'
+              }`}
+            >
+              0{i + 1} {tr(step)}
+            </span>
+          ))}
         </div>
 
         {/* Heading + copy */}
         <div className="companion-intro">
-          <h1>What subject will you learn?</h1>
+          <h1>{tr('What subject will you learn?')}</h1>
           <p className="mt-1 text-body-secondary">
-            Tell Gradey what you’re studying and attach your lesson notes to generate a step-by-step study track.
+            {tr('Tell Gradey what you’re studying and attach your lesson notes to generate a step-by-step study track.')}
           </p>
         </div>
 
@@ -214,7 +211,7 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
           <div className="composer-field d-flex flex-grow-1 align-items-center gap-3">
             <button
               type="button"
-              aria-label="Add study files"
+              aria-label={tr('Add study files')}
               onClick={() => input.current?.click()}
               className="btn btn-dark btn-lg btn-icon fs-4 text-warning"
             >
@@ -236,26 +233,26 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
             />
             <div className="flex-grow-1 overflow-hidden">
               <input
-                aria-label="Subject or topic"
+                aria-label={tr('Subject or topic')}
                 value={text}
                 onChange={(e) => {
                   setText(e.target.value)
                   setDone(false)
                 }}
                 onKeyDown={(e) => e.key === 'Enter' && create()}
-                placeholder="e.g. Computer Programming — C# Fundamentals"
+                placeholder={tr('e.g. Computer Programming — C# Fundamentals')}
                 className="form-control-plaintext p-0 fs-6 fw-medium"
               />
               <p className="small text-truncate text-body-tertiary">
                 {files.length
-                  ? `${files.length} file${files.length > 1 ? 's' : ''} attached: ${files.map((f) => f.name).join(', ')}`
-                  : 'Format: Subject — Specific Topic (optional notes, slides, or syllabus)'}
+                  ? trn(files.length, '{n} file attached', '{n} files attached')
+                  : tr('Format: Subject — Specific Topic (optional notes, slides, or syllabus)')}
               </p>
             </div>
           </div>
 
           <Btn size="lg" disabled={busy} onClick={create}>
-            {busy ? 'Creating…' : 'Create my track →'}
+            {busy ? tr('Creating…') : tr('Create my track →')}
           </Btn>
         </div>
 
@@ -263,18 +260,29 @@ function StudyCompanionBanner({ onNavigate }: { onNavigate: (p: Page) => void })
         <div className="d-flex flex-wrap align-items-center justify-content-between column-gap-3 row-gap-1 small">
           <div className="d-flex flex-wrap align-items-center column-gap-3">
             <button type="button" onClick={() => input.current?.click()} className="btn btn-link btn-sm p-0">
-              + Add files: PDF, DOCX, PPTX, TXT, code, or images
+              {tr('+ Add files: PDF, DOCX, PPTX, TXT, code, or images')}
             </button>
             {files.length > 0 && (
               <button type="button" onClick={() => setFiles([])} className="btn btn-link btn-sm p-0 text-danger">
-                Clear files
+                {tr('Clear files')}
               </button>
             )}
           </div>
           <span className="text-body-secondary">
-            Uploaded files are not automatically checked — please attach materials related to your lesson.
+            {tr('Uploaded files are not automatically checked — please attach materials related to your lesson.')}
           </span>
         </div>
+
+        {files.length > 0 && (
+          <ul className="list-unstyled row row-cols-1 row-cols-md-2 g-2 m-0">
+            {files.map((f) => (
+              <li key={fileKey(f)} className="col">
+                <p className="small fw-semibold text-truncate">{f.name}</p>
+                <FileLabelInput file={f} labels={labels} onChange={setLabels} />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   )
@@ -310,7 +318,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
   const open = sortTodos(data.todos.filter((t) => !t.done && matches(t.subjectId)), sort)
   const crossed = st.completedDisplay === 'strike' ? data.todos.filter((t) => t.done && matches(t.subjectId)) : []
   const filterLabel =
-    filter === 'all' ? 'All subjects' : filter === 'personal' ? 'Personal' : subjectLabel(data.subjects, filter)
+    filter === 'all' ? tr('All subjects') : filter === 'personal' ? tr('Personal') : subjectLabel(data.subjects, filter)
 
   useEffect(() => {
     sessionStorage.removeItem('gradey:openAddTask')
@@ -325,7 +333,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
       if (!t) return
       t.done = done
       t.completedAt = done ? new Date().toISOString() : undefined
-      if (done) log(d, `Crossed off “${t.title}”`, 'todo')
+      if (done) log(d, tr('Crossed off “{task}”', { task: t.title }), 'todo')
     })
 
   return (
@@ -344,14 +352,14 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
             <Card accent>
               <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div className="d-flex align-items-baseline gap-2">
-                  <h2>Daily Quests</h2>
-                  <span className="small fw-semibold text-primary-emphasis">XP by session length</span>
+                  <h2>{tr('Daily Quests')}</h2>
+                  <span className="small fw-semibold text-primary-emphasis">{tr('XP by session length, +{n} per quest', { n: st.questExp })}</span>
                 </div>
                 <Btn v="chip" size="sm" onClick={pomo.openStandalone}>
-                  {pomo.hasActiveSession ? 'Resume Pomodoro' : 'Open Pomodoro'}
+                  {pomo.hasActiveSession ? tr('Resume Pomodoro') : tr('Open Pomodoro')}
                 </Btn>
               </div>
-              <p className="mt-1 text-body-secondary">Complete focus sessions to build your streak and level up.</p>
+              <p className="mt-1 text-body-secondary">{tr('Complete focus sessions to build your streak and level up.')}</p>
 
               <div className="vstack gap-2 mt-3">
                 {quests.map((q) => {
@@ -360,21 +368,21 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
                   const selectedSeconds =
                     pomo.phase === 'focus' && pomo.totalSec > 0 ? pomo.totalSec : pomo.durations.focus * 60
                   const displaySeconds = activeHere ? pomo.left : selectedSeconds
-                  const xp = expForFocusSeconds(activeHere ? pomo.totalSec : selectedSeconds)
+                  const xp = expForFocusSeconds(activeHere ? pomo.totalSec : selectedSeconds) + st.questExp
                   const runningHere = activeHere && pomo.running
                   const pausedHere = activeHere && !pomo.running && !pomo.finished
                   const hovered = hoveredQuestId === q.id
                   const buttonLabel = done
-                    ? 'Done ✓'
+                    ? tr('Done ✓')
                     : runningHere
                       ? hovered
-                        ? 'Pause'
-                        : 'Running'
+                        ? tr('Pause')
+                        : tr('Running')
                       : pausedHere
                         ? hovered
-                          ? 'Resume'
-                          : 'Paused'
-                        : 'Start'
+                          ? tr('Resume')
+                          : tr('Paused')
+                        : tr('Start')
                   return (
                     <div
                       key={q.id}
@@ -382,7 +390,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
                     >
                       <div className="flex-grow-1 overflow-hidden">
                         <p className={`fw-semibold text-truncate ${done ? 'text-decoration-line-through opacity-50' : ''}`}>{q.title}</p>
-                        <p className="small text-body-secondary">+{xp} XP on completion</p>
+                        <p className="small text-body-secondary">{tr('+{exp} XP on completion', { exp: xp })}</p>
                       </div>
                       <div className="d-flex flex-shrink-0 align-items-center gap-3 ms-auto">
                         <span
@@ -407,7 +415,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
                             }
                             pomo.startQuestSession(q)
                           }}
-                          title={runningHere ? 'Click to pause' : pausedHere ? 'Click to resume' : undefined}
+                          title={runningHere ? tr('Click to pause') : pausedHere ? tr('Click to resume') : undefined}
                           className="quest-btn"
                         >
                           {buttonLabel}
@@ -422,10 +430,10 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
             {/* Smart Suggestions */}
             <Card accent>
               <div className="d-flex align-items-center justify-content-between gap-2">
-                <h2>Smart Suggestions</h2>
+                <h2>{tr('Smart Suggestions')}</h2>
                 <button
                   type="button"
-                  aria-label="Refresh suggestions"
+                  aria-label={tr('Refresh suggestions')}
                   onClick={() => setSpin((n) => n + 1)}
                   className="btn btn-light btn-sm btn-icon"
                   style={{ transform: `rotate(${spin * 360}deg)`, transition: 'transform 0.5s' }}
@@ -437,14 +445,14 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
               <div className="vstack gap-2 my-3">
                 {!st.smartSuggestions ? (
                   <div className="rounded-2 border bg-body-secondary px-3 py-2 text-body-secondary">
-                    Study Suggestions are off.{' '}
+                    {tr('Study Suggestions are off.')}{' '}
                     <button type="button" onClick={() => onNavigate('settings')} className="btn btn-link p-0 align-baseline">
-                      Enable in Academic Preferences
+                      {tr('Enable in Academic Preferences')}
                     </button>
                   </div>
                 ) : shown.length === 0 ? (
                   <div className="rounded-2 border bg-body-secondary px-3 py-2 text-body-secondary">
-                    You’re on track! Record scores or add upcoming tasks to generate personalized study tips.
+                    {tr('You’re on track! Record scores or add upcoming tasks to generate personalized study tips.')}
                   </div>
                 ) : (
                   shown.map((x) => (
@@ -456,7 +464,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
                         alt=""
                         width={28}
                         height={28}
-                        src={x.cue === 'TARGET SCORE' ? '/assets/193ec1a351800536.svg' : '/assets/2d93dfff9d7d548e.svg'}
+                        src={x.kind === 'score' ? '/assets/193ec1a351800536.svg' : '/assets/2d93dfff9d7d548e.svg'}
                       />
                       <div className="overflow-hidden">
                         <p className="fw-bold text-truncate">{x.subject}</p>
@@ -468,7 +476,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
               </div>
 
               <Btn className="w-100" onClick={() => setModal('suggest')}>
-                View Detailed Recommendations
+                {tr('View Detailed Recommendations')}
               </Btn>
             </Card>
           </div>
@@ -476,7 +484,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
           {/* My TO-DO List */}
           <div className="col-lg-5">
             <Card accent bodyClassName="d-flex flex-column">
-              <h2>My TO-DO List</h2>
+              <h2>{tr('My TO-DO List')}</h2>
 
               <div className="d-flex flex-wrap align-items-center gap-2 mt-3">
                 <button
@@ -489,27 +497,27 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
                 </button>
                 <button
                   type="button"
-                  aria-label="Completion history"
-                  title="Completion history"
+                  aria-label={tr('Completion history')}
+                  title={tr('Completion history')}
                   onClick={() => setModal('history')}
                   className="btn btn-dark btn-icon rounded-circle"
                 >
                   <img alt="" width={16} height={16} src="/assets/d654dce767fb6026.svg" />
                 </button>
                 <Btn className="rounded-pill" onClick={() => setModal('add')}>
-                  + Add task
+                  {tr('+ Add task')}
                 </Btn>
               </div>
 
               <hr />
 
               <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <span className="eyebrow">Open Tasks ({open.length})</span>
-                <div role="group" aria-label="Sort tasks" className="d-flex align-items-center gap-1">
-                  <span className="eyebrow me-1">Sort</span>
+                <span className="eyebrow">{tr('Open Tasks ({n})', { n: open.length })}</span>
+                <div role="group" aria-label={tr('Sort tasks')} className="d-flex align-items-center gap-1">
+                  <span className="eyebrow me-1">{tr('Sort')}</span>
                   {(['due', 'intensity'] as const).map((by) => (
                     <Btn key={by} v={sort === by ? 'chipOn' : 'chip'} size="sm" aria-pressed={sort === by} onClick={() => setSort(by)}>
-                      {by === 'due' ? 'Due date' : 'Intensity'}
+                      {by === 'due' ? tr('Due date') : tr('Intensity')}
                     </Btn>
                   ))}
                 </div>
@@ -518,8 +526,8 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
               <div className="todo-list gradey-scroll vstack gap-2 mt-2 overflow-auto">
                 {open.length === 0 && crossed.length === 0 && (
                   <div className="empty-state my-auto py-5">
-                    <p className="fw-semibold">No open tasks</p>
-                    <p className="mt-1 small text-body-tertiary">Tap “+ Add task” to plan your next study item.</p>
+                    <p className="fw-semibold">{tr('No open tasks')}</p>
+                    <p className="mt-1 small text-body-tertiary">{tr('Tap “+ Add task” to plan your next study item.')}</p>
                   </div>
                 )}
                 {[...open, ...crossed].map((t) => (
@@ -531,17 +539,17 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
                   >
                     <Check
                       on={t.done}
-                      label={`${t.done ? 'Reopen' : 'Complete'} ${t.title}`}
+                      label={t.done ? tr('Reopen {task}', { task: t.title }) : tr('Complete {task}', { task: t.title })}
                       onChange={(v) => {
                         toggleTodo(t.id, v)
-                        if (v && st.completedDisplay === 'history') toast('Task completed — moved to history')
+                        if (v && st.completedDisplay === 'history') toast(tr('Task completed — moved to history'))
                       }}
                     />
                     <div className="flex-grow-1 overflow-hidden">
                       <p className={`fw-semibold text-truncate ${t.done ? 'text-decoration-line-through' : ''}`}>{t.title}</p>
                       <p className="small fw-semibold text-primary-emphasis">
                         {subjectLabel(data.subjects, t.subjectId)}{' '}
-                        <span className="fw-medium text-capitalize text-body-secondary">· {t.intensity}</span>
+                        <span className="fw-medium text-body-secondary">· {tr(INTENSITIES[t.intensity])}</span>
                       </p>
                     </div>
                     <p
@@ -561,9 +569,9 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
         {/* Row 4: Your subjects */}
         <section>
           <div className="d-flex align-items-end justify-content-between gap-3 mb-3">
-            <h2>Your subjects</h2>
+            <h2>{tr('Your subjects')}</h2>
             <button type="button" onClick={() => onNavigate('manage')} className="btn btn-link p-0">
-              Manage subjects →
+              {tr('Manage subjects →')}
             </button>
           </div>
 
@@ -571,8 +579,8 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
             {data.subjects.length === 0 ? (
               <div className="col">
                 <button type="button" onClick={() => onNavigate('manage')} className="empty-state subject-tile gradey-card-hover">
-                  <span className="h4">No subjects yet</span>
-                  <span className="small text-body-secondary">Add your courses in Manage subjects or via the Study Companion above.</span>
+                  <span className="h4">{tr('No subjects yet')}</span>
+                  <span className="small text-body-secondary">{tr('Add your courses in Manage subjects or via the Study Companion above.')}</span>
                 </button>
               </div>
             ) : (
@@ -591,11 +599,11 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
                         <span className="overflow-hidden">
                           <span className="subject-accent" style={{ background: tone.accent }} />
                           <span className="d-block h4 text-truncate">{s.name}</span>
-                          <span className="d-block small text-body-secondary">{s.code || 'No course code'}</span>
+                          <span className="d-block small text-body-secondary">{s.code || tr('No course code')}</span>
                         </span>
                         <span className="fs-4 fw-bold">{g == null ? '—' : formatGrade(g, st.gradeSystem)}</span>
                       </span>
-                      <Progress value={g ?? 0} label={`${s.name} grade`} color={tone.accent} className="w-100" />
+                      <Progress value={g ?? 0} label={tr('{subject} grade', { subject: s.name })} color={tone.accent} className="w-100" />
                     </button>
                   </div>
                 )
@@ -614,7 +622,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
           onSave={(t) =>
             update((d) => {
               d.todos.push({ ...t, id: uid(), done: false })
-              log(d, `Added task “${t.title}”`, 'todo')
+              log(d, tr('Added task “{task}”', { task: t.title }), 'todo')
             })
           }
         />
@@ -636,7 +644,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: Page) => void }) 
             setModal(null)
             pomo.startQuestSession({
               id: x.id,
-              title: x.cue === 'UPCOMING' || x.cue === 'DUE TODAY' ? x.headline : `${x.subject} — ${x.focus} Review`,
+              title: x.session,
               subject: x.subject,
               minutes: x.minutes,
             })

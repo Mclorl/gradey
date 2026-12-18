@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 import type { Semester, Subject, UserData } from './types'
 
 export const findSemester = (d: UserData, id: string | null): Semester | null => d.semesters.find((x) => x.id === id) ?? null
@@ -57,6 +58,14 @@ export function parseSchoolYear(text: string) {
 export const subjectExists = (subjects: Subject[], x: { id?: string; name: string; code: string }) =>
   subjects.some((s) => s.id !== x.id && plain(s.name) === plain(x.name) && plain(s.code) === plain(x.code))
 
+/** Clears the scores and attendance of every subject, and keeps the subjects with their grading formulas. */
+export function clearGrades(subjects: Subject[]) {
+  for (const s of subjects) {
+    s.attendance = []
+    for (const c of s.parts.flatMap((p) => p.categories)) c.scores = []
+  }
+}
+
 /** Moves an archived subject to the current semester. Its journeys and tasks follow it; an emptied archive is dropped. */
 export function moveToCurrent(d: UserData, subjectId: string) {
   for (const x of d.semesters) {
@@ -71,5 +80,7 @@ export function moveToCurrent(d: UserData, subjectId: string) {
 
 export const archiveWarning = (semester: Semester | null) =>
   semester
-    ? `You are editing an archived subject from ${semester.label}. Changes are saved to the archive and can’t be reverted.`
+    ? tr('You are editing an archived subject from {semester}. Changes are saved to the archive and can’t be reverted.', {
+        semester: semester.label,
+      })
     : undefined

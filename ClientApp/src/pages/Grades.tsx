@@ -16,6 +16,7 @@ import {
 } from '../lib/game'
 import { archiveWarning } from '../lib/semesters'
 import { FORMULAS, newSubject, removeSubject, setGrading } from '../lib/subjects'
+import { tr, trn } from '../lib/i18n'
 import type { Category, Subject } from '../lib/types'
 import { AttendanceModal, DeleteSubjectModal, ScoreModal, SubjectModal } from '../modals/SubjectModals'
 
@@ -46,14 +47,17 @@ export default function Grades() {
     <PageWrap>
       <div className="d-flex flex-wrap align-items-end justify-content-between gap-3">
         <div>
-          <h1>Grades</h1>
+          <h1>{tr('Grades')}</h1>
           <p className="mt-1 text-body-secondary">
-            {archive ? archive.label : `${st.semesterLabel} · ${st.schoolYear}`} · Target {st.targetGoal}%
+            {tr('{semester} · Target {target}%', {
+              semester: archive ? archive.label : `${st.semesterLabel} · ${st.schoolYear}`,
+              target: st.targetGoal,
+            })}
           </p>
         </div>
         {!archive && (
           <Pill tone="orange" onClick={() => setM({ kind: 'add' })}>
-            <span>+</span> Add Subject
+            <span>+</span> {tr('Add Subject')}
           </Pill>
         )}
       </div>
@@ -62,24 +66,24 @@ export default function Grades() {
       <div className="row row-cols-1 row-cols-sm-3 g-3 anim-stagger">
         {[
           {
-            k: 'Semester average',
+            k: tr('Semester average'),
             v: formatGrade(overall, st.gradeSystem),
-            sub: units ? `${units} units graded` : 'No scores recorded yet',
+            sub: units ? trn(units, '{n} unit graded', '{n} units graded') : tr('No scores recorded yet'),
           },
           {
-            k: 'Target goal',
+            k: tr('Target goal'),
             v: formatGrade(st.targetGoal, st.gradeSystem),
             sub:
               overall == null
-                ? 'Log scores to track goal'
+                ? tr('Log scores to track goal')
                 : overall >= st.targetGoal
-                  ? 'On track ✓'
-                  : `${(st.targetGoal - overall).toFixed(2)}% below target`,
+                  ? tr('On track ✓')
+                  : tr('{percent}% below target', { percent: (st.targetGoal - overall).toFixed(2) }),
           },
           {
-            k: 'Subjects',
+            k: tr('Subjects'),
             v: String(data.subjects.length),
-            sub: `${graded.length} with recorded grades`,
+            sub: tr('{n} with recorded grades', { n: graded.length }),
           },
         ].map((x) => (
           <div key={x.k} className="col">
@@ -94,13 +98,13 @@ export default function Grades() {
 
       {data.subjects.length === 0 && (
         <Card bodyClassName="py-5 text-center">
-          <p className="h2">No subjects yet</p>
+          <p className="h2">{tr('No subjects yet')}</p>
           <p className="mx-auto mt-2 empty-copy text-body-secondary">
-            Add your enrolled subjects to start computing weighted grades, tracking attendance, and forecasting required scores.
+            {tr('Add your enrolled subjects to start computing weighted grades, tracking attendance, and forecasting required scores.')}
           </p>
           {!archive && (
             <Pill tone="orange" className="mt-3" onClick={() => setM({ kind: 'add' })}>
-              + Add Subject
+              {tr('+ Add Subject')}
             </Pill>
           )}
         </Card>
@@ -117,16 +121,21 @@ export default function Grades() {
           <Card key={s.id} bodyClassName="vstack gap-3">
             <SectionTitle
               title={s.name}
-              sub={`${s.code || 'No course code'} · ${s.units} unit${s.units === 1 ? '' : 's'} · ${FORMULAS[s.formula]} · Target ${target}%`}
+              sub={[
+                s.code || tr('No course code'),
+                trn(s.units, '{n} unit', '{n} units'),
+                tr(FORMULAS[s.formula]),
+                tr('Target {n}%', { n: target }),
+              ].join(' · ')}
               right={
                 <div className="d-flex flex-wrap align-items-center gap-2">
                   <CountPill>{formatGrade(g, st.gradeSystem)}</CountPill>
                   <Btn v="ghost" size="sm" onClick={() => setM({ kind: 'details', s })}>
-                    Details
+                    {tr('Details')}
                   </Btn>
                   {!archive && (
                     <Btn v="ghost" size="sm" className="text-danger" onClick={() => setM({ kind: 'delete', s })}>
-                      Delete
+                      {tr('Delete')}
                     </Btn>
                   )}
                 </div>
@@ -164,13 +173,13 @@ export default function Grades() {
                             <p className="my-1 fs-4 fw-bold">{avg == null ? '—' : `${avg.toFixed(2)}%`}</p>
                             <p className="mb-3 small text-body-secondary">
                               {att
-                                ? `${s.attendance.length} class${s.attendance.length === 1 ? '' : 'es'} logged`
+                                ? trn(s.attendance.length, '{n} class logged', '{n} classes logged')
                                 : done < items
-                                  ? `${done} of ${items} graded`
-                                  : `${items} score${items === 1 ? '' : 's'} recorded`}
+                                  ? tr('{done} of {total} graded', { done, total: items })
+                                  : trn(items, '{n} score recorded', '{n} scores recorded')}
                             </p>
                             <Btn v="ghost" size="sm" className="mt-auto" onClick={() => setM({ kind: att ? 'attend' : 'score', s, c })}>
-                              {att ? 'Log attendance' : 'Edit scores'}
+                              {att ? tr('Log attendance') : tr('Edit scores')}
                             </Btn>
                           </div>
                         </div>
@@ -183,9 +192,9 @@ export default function Grades() {
 
             {!s.parts.some((p) => p.categories.some(isAttendance)) && (
               <div className="d-flex align-items-center justify-content-between gap-2 rounded-2 border bg-body-tertiary px-3 py-2">
-                <p className="fw-semibold">Attendance: {rate == null ? '—' : `${rate.toFixed(0)}%`}</p>
+                <p className="fw-semibold">{tr('Attendance: {rate}', { rate: rate == null ? '—' : `${rate.toFixed(0)}%` })}</p>
                 <Btn v="chip" size="sm" onClick={() => setM({ kind: 'attend', s })}>
-                  Edit attendance
+                  {tr('Edit attendance')}
                 </Btn>
               </div>
             )}
@@ -194,16 +203,19 @@ export default function Grades() {
               <div className="alert alert-warning fw-semibold vstack gap-1">
                 {pass && (
                   <p>
-                    One item left: score at least {pass.percent}%{pass.points != null && ` (${pass.points}/${pass.total})`} on {pass.label}{' '}
-                    to pass with {st.passingGrade}%.
+                    {tr('One item left: score at least {score} on {item} to pass with {passing}%.', {
+                      score: pass.points != null ? `${pass.percent}% (${pass.points}/${pass.total})` : `${pass.percent}%`,
+                      item: pass.label,
+                      passing: st.passingGrade,
+                    })}
                   </p>
                 )}
                 <p>
                   {req > 100
-                    ? `Reaching ${target}% isn't mathematically possible with the remaining ungraded weight — aim for your best finish.`
+                    ? tr('Reaching {target}% isn’t mathematically possible with the remaining ungraded weight — aim for your best finish.', { target })
                     : req <= 0
-                      ? `You’ve already secured your ${target}% target goal for this course.`
-                      : `Score at least ${ceilScore(req)}% of the points on each item left to reach ${target}%.`}
+                      ? tr('You’ve already secured your {target}% target goal for this course.', { target })
+                      : tr('Score at least {score}% of the points on each item left to reach {target}%.', { score: ceilScore(req), target })}
                 </p>
               </div>
             )}
@@ -220,7 +232,7 @@ export default function Grades() {
               const s = newSubject(v.name, v.code, d.settings, v.units)
               setGrading(s, v.grading)
               d.subjects.push(s)
-              log(d, `Added subject ${s.name}`, 'subject')
+              log(d, tr('Added subject {subject}', { subject: s.name }), 'subject')
             })
           }
         />
@@ -266,7 +278,7 @@ export default function Grades() {
               const parts = d.subjects.find((x) => x.id === m.s.id)?.parts ?? []
               const c = parts.flatMap((p) => p.categories).find((x) => x.id === m.c.id)
               if (c) c.scores = sc
-              log(d, `Updated ${m.c.name} scores for ${m.s.code || m.s.name}`, 'subject')
+              log(d, tr('Updated {category} scores for {subject}', { category: m.c.name, subject: m.s.code || m.s.name }), 'subject')
             })
           }
         />

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { grantExp, log, useApp } from './AppContext'
-import { today } from './db'
+import { today } from './dates'
+import { tr, trn, type Text } from './i18n'
+import { canNotify } from './reminders'
 import { calcRemainingSeconds, timerStorageKey } from './usePersistentTimer'
 
 export type PomodoroPhase = 'focus' | 'short' | 'long'
@@ -22,9 +24,9 @@ export interface PomodoroSessionMeta {
 export const PHASE_META: Record<
   PomodoroPhase,
   {
-    label: string
-    shortLabel: string
-    hint: string
+    label: Text
+    shortLabel: Text
+    hint: Text
     ring: string
     presets: number[]
   }
@@ -139,12 +141,12 @@ interface PomodoroCtx {
   testChime: () => void
 }
 
-const DEFAULT_SESSION: PomodoroSessionMeta = {
+const defaultSession = (): PomodoroSessionMeta => ({
   id: 'standalone',
-  title: 'Focused Study Session',
-  subject: 'Pomodoro Timer',
+  title: tr('Focused Study Session'),
+  subject: tr('Pomodoro Timer'),
   isQuest: false,
-}
+})
 
 function clearStoredTimer(accountId: string | null | undefined) {
   try {
@@ -197,7 +199,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   const [soundOn, setSoundOn] = useState(st?.timerSound ?? true)
   const [autoBreaks, setAutoBreaks] = useState(st?.autoStartBreaks ?? false)
   const [autoFocus, setAutoFocus] = useState(false)
-  const [session, setSession] = useState<PomodoroSessionMeta>(DEFAULT_SESSION)
+  const [session, setSession] = useState(defaultSession)
   const [subtasks, setSubtasks] = useState<PomodoroSubtask[]>([])
 
   const endAt = useRef(Date.now() + initialFocus * 60 * 1000)
@@ -257,35 +259,33 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     (focusedSeconds: number, awardKey: string) => {
       if (lastAwardedKeyRef.current === awardKey) return false
       const curSession = sessionRef.current
-      const expGain = expForFocusSeconds(focusedSeconds)
+      const expGain = expForFocusSeconds(focusedSeconds) + (curSession.isQuest ? settingsRef.current?.questExp ?? 0 : 0)
       const focusedMinutes = Math.max(1, Math.round(focusedSeconds / 60))
       update((d) => {
         if (curSession.isQuest && curSession.questId) {
           if (d.questsDone.date !== today()) d.questsDone = { date: today(), ids: [] }
           if (!d.questsDone.ids.includes(curSession.questId)) d.questsDone.ids.push(curSession.questId)
-          grantExp(d, expGain, `Daily Quest: ${curSession.title}`)
-          log(d, `Finished Daily Quest “${curSession.title}” (${focusedMinutes}m, +${expGain} EXP)`, 'quest')
+          grantExp(d, expGain, tr('Daily Quest: {title}', { title: curSession.title }))
+          log(
+            d,
+            tr('Finished Daily Quest “{title}” ({n}m, +{exp} EXP)', { title: curSession.title, n: focusedMinutes, exp: expGain }),
+            'quest',
+          )
         } else {
-          const cleanTitle = curSession.title.trim() || 'Focused Study Session'
-          grantExp(d, expGain, `Pomodoro: ${cleanTitle}`)
-          log(d, `Completed Pomodoro “${cleanTitle}” (${focusedMinutes}m, +${expGain} EXP)`, 'quest')
+          const title = curSession.title.trim() || tr('Focused Study Session')
+          grantExp(d, expGain, `Pomodoro: ${title}`)
+          log(d, tr('Completed Pomodoro “{title}” ({n}m, +{exp} EXP)', { title, n: focusedMinutes, exp: expGain }), 'quest')
         }
       })
       lastAwardedKeyRef.current = awardKey
       toast(
         curSession.isQuest
-          ? `Daily Quest complete! +${expGain} EXP earned`
-          : `Pomodoro complete! +${expGain} EXP earned`,
+          ? tr('Daily Quest complete! +{exp} EXP earned', { exp: expGain })
+          : tr('Pomodoro complete! +{exp} EXP earned', { exp: expGain }),
       )
       const curSettings = settingsRef.current
-      if (
-        curSettings?.desktopNotifications &&
-        curSettings.notifyQuests &&
-        typeof window !== 'undefined' &&
-        'Notification' in window &&
-        Notification.permission === 'granted'
-      ) {
-        new Notification(curSession.isQuest ? 'Daily Quest complete' : 'Pomodoro complete', {
+      if (curSettings?.desktopNotifications && curSettings.notifyQuests && canNotify()) {
+        new Notification(curSession.isQuest ? tr('Daily Quest complete') : tr('Pomodoro complete'), {
           body: `${curSession.title} · +${expGain} EXP`,
         })
       }
@@ -330,7 +330,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     setCurrentRound(1)
     setRoundsDone(0)
     setFocusedMinsTotal(0)
-    setSession(DEFAULT_SESSION)
+    setSession(defaultSession())
     setSubtasks([])
     setTotalSec(25 * 60)
     setLeft(25 * 60)
@@ -362,7 +362,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       if (target !== null && cur >= target) {
         setCurrentRound(1)
         switchPhase('focus', autoRun)
-        toast(`Completed all ${target} round${target === 1 ? '' : 's'}! Ready for Round 1.`)
+        toast(trn(target, 'Completed {n} round! Ready for Round 1.', 'Completed all {n} rounds! Ready for Round 1.'))
       } else {
         setCurrentRound(cur + 1)
         switchPhase('focus', autoRun)
@@ -405,7 +405,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
             window.setTimeout(() => switchPhase(nextBreak, true), 900)
           }
         } else {
-          toast(`${PHASE_META[curPhase].label} finished — ready for next round!`)
+          toast(tr('{phase} finished — ready for next round!', { phase: tr(PHASE_META[curPhase].label) }))
           if (autoFocus) {
             window.setTimeout(() => advanceAfterBreak(true), 900)
           }
@@ -440,8 +440,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       if (baseTitleRef.current === null) baseTitleRef.current = document.title
       const mm = String(Math.floor(left / 60)).padStart(2, '0')
       const ss = String(left % 60).padStart(2, '0')
-      const lbl = PHASE_META[phase].shortLabel
-      document.title = finished ? `Done · ${lbl} — Gradey` : `${mm}:${ss} · ${lbl} — Gradey`
+      const lbl = tr(PHASE_META[phase].shortLabel)
+      document.title = finished ? `${tr('Done')} · ${lbl} — Gradey` : `${mm}:${ss} · ${lbl} — Gradey`
     } else if (baseTitleRef.current !== null) {
       document.title = baseTitleRef.current
       baseTitleRef.current = null
@@ -466,7 +466,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
     const longM = Math.max(1, settingsRef.current?.longBreak ?? 15)
     beginNewSessionInstance()
     setDurations({ focus: mins, short: shortM, long: longM })
-    setSession(DEFAULT_SESSION)
+    setSession(defaultSession())
     setPhase('focus')
     setCurrentRound(1)
     setTotalSec(mins * 60)
@@ -597,7 +597,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
       doneRef.current = false
       // Demo is a standalone focus session: it does not change the saved focus preset
       // and does not accidentally complete a daily quest.
-      setSession(DEFAULT_SESSION)
+      setSession(defaultSession())
       setPhase('focus')
       setCurrentRound(1)
       setTotalSec(secs)
@@ -651,7 +651,8 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
 
   const testChime = useCallback(() => playPomodoroChime(phaseRef.current), [])
 
-  const focusExpReward = expForFocusSeconds(phase === 'focus' ? totalSec : durations.focus * 60)
+  const focusExpReward =
+    expForFocusSeconds(phase === 'focus' ? totalSec : durations.focus * 60) + (session.isQuest ? st?.questExp ?? 0 : 0)
 
   const value = useMemo<PomodoroCtx>(
     () => ({
