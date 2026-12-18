@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Gradey</RootNamespace>
     <AssemblyName>Gradey</AssemblyName>
+    <DefaultItemExcludes>$(DefaultItemExcludes);gradey-login-lockout-files\**;gradey-patch-progress\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

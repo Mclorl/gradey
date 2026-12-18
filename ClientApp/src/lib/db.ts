@@ -140,8 +140,81 @@ export function loadData(id: string): UserData | null {
 }
 
 export const saveData = (id: string, d: UserData) => write(dataKey(id), d)
+
+// --- "Unsynced changes" marker ---
+// Set whenever this device has saved work the server has not confirmed yet. Its value is the
+// `lastActive` of the newest unsynced version. It survives reloads, expired logins and logouts.
+const pendingKey = (id: string) => `gradey:pending:${id}`
+export const getPending = (id: string) => read<string | null>(pendingKey(id), null)
+export const markPending = (id: string, stamp: string) => write(pendingKey(id), stamp)
+/** Clears the marker. With `onlyIfStamp`, only if no newer unsynced change has been made since. */
+export function clearPending(id: string, onlyIfStamp?: string) {
+  if (onlyIfStamp && getPending(id) !== onlyIfStamp) return
+  try {
+    localStorage.removeItem(pendingKey(id))
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Milliseconds for a stored `lastActive` value, or 0 when missing/invalid. */
+export function stampOf(lastActive?: string | null): number {
+  const t = lastActive ? Date.parse(lastActive) : NaN
+  return Number.isFinite(t) ? t : 0
+}
+
+/** `lastActive` of the copy saved on this device (read raw, so a missing value is not replaced by "now"). */
+export const localStamp = (id: string) => stampOf(read<Partial<UserData> | null>(dataKey(id), null)?.lastActive)
 export const getSession = () => read<string | null>(SESSION, null)
 export const setSession = (id: string | null) => (id ? write(SESSION, id) : localStorage.removeItem(SESSION))
+
+// --- Failed-attempt limiter for browser-stored accounts (used when the server is offline) ---
+// This is only a speed bump: it lives in localStorage, so someone with devtools can clear it.
+// The real protection is the server-side lockout in AuthController.
+const ATTEMPTS = 'gradey:loginAttempts'
+const MAX_ATTEMPTS = 5
+const LOCK_MS = 15 * 60 * 1000
+
+interface AttemptRecord {
+  fails: number
+  first: number
+  lockedUntil?: number
+}
+
+const lockMessage = (ms: number) => {
+  const mins = Math.max(1, Math.ceil(ms / 60000))
+  return `Too many failed attempts. Please try again in ${mins} minute${mins === 1 ? '' : 's'}.`
+}
+
+/** Returns a message while this account is locked, otherwise null. */
+function checkLock(key: string): string | null {
+  const rec = read<Record<string, AttemptRecord>>(ATTEMPTS, {})[key]
+  const now = Date.now()
+  return rec?.lockedUntil && rec.lockedUntil > now ? lockMessage(rec.lockedUntil - now) : null
+}
+
+/** Counts a wrong password. Returns the lock message if this attempt triggered the lock. */
+function recordFailure(key: string): string | null {
+  const all = read<Record<string, AttemptRecord>>(ATTEMPTS, {})
+  const now = Date.now()
+  let rec = all[key]
+  if (!rec || (rec.lockedUntil && rec.lockedUntil <= now) || now - rec.first >= LOCK_MS) {
+    rec = { fails: 0, first: now }
+  }
+  rec.fails += 1
+  if (rec.fails >= MAX_ATTEMPTS) rec.lockedUntil = now + LOCK_MS
+  all[key] = rec
+  write(ATTEMPTS, all)
+  return rec.lockedUntil ? lockMessage(rec.lockedUntil - now) : null
+}
+
+function clearFailures(key: string) {
+  const all = read<Record<string, AttemptRecord>>(ATTEMPTS, {})
+  if (key in all) {
+    delete all[key]
+    write(ATTEMPTS, all)
+  }
+}
 
 async function hash(s: string) {
   if (crypto?.subtle) {
@@ -172,7 +245,11 @@ export async function verifyLogin(identifier: string, password: string): Promise
   const id = identifier.trim().replace(/^@/, '').toLowerCase()
   const acc = listAccounts().find((a) => a.username.toLowerCase() === id || a.email === id)
   if (!acc) return 'No account found with that username or email.'
-  if (acc.passwordHash !== (await hash(password))) return 'Incorrect password.'
+  const key = `acct:${acc.id}`
+  const locked = checkLock(key)
+  if (locked) return locked
+  if (acc.passwordHash !== (await hash(password))) return recordFailure(key) ?? 'Incorrect password.'
+  clearFailures(key)
   return acc
 }
 
@@ -188,7 +265,11 @@ export async function changePassword(id: string, current: string, next: string):
   const all = listAccounts()
   const acc = all.find((a) => a.id === id)
   if (!acc) return 'Account not found.'
-  if (acc.passwordHash && acc.passwordHash !== (await hash(current))) return 'Current password is incorrect.'
+  const key = `acct:${acc.id}`
+  const locked = checkLock(key)
+  if (locked) return locked
+  if (acc.passwordHash && acc.passwordHash !== (await hash(current))) return recordFailure(key) ?? 'Current password is incorrect.'
+  clearFailures(key)
   if (next.length < 6) return 'New password must be at least 6 characters.'
   const h = await hash(next)
   write(USERS, all.map((a) => (a.id === id ? { ...a, passwordHash: h } : a)))
@@ -198,6 +279,7 @@ export async function changePassword(id: string, current: string, next: string):
 export function deleteAccount(id: string) {
   write(USERS, listAccounts().filter((a) => a.id !== id))
   localStorage.removeItem(dataKey(id))
+  clearPending(id)
   for (const a of listAccounts()) {
     const d = loadData(a.id)
     if (!d) continue

@@ -90,7 +90,7 @@ export default function ClassSelect() {
                   onClick={() => setPick(id)}
                   className="class-tile d-flex align-items-center gap-3 w-100 h-100 p-3"
                 >
-                  <ClassIcon id={id} size={68} active={on} />
+                  <ClassIcon id={id} size={68} on={on} />
                   <span>
                     <span className="d-block h3">{CLASSES[id].name}</span>
                     <span className="d-block small text-body-secondary">{CLASSES[id].blurb}</span>

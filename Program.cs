@@ -12,6 +12,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
 builder.Services.AddSingleton<ViteAssetService>();
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.Configure<LoginSecurityOptions>(builder.Configuration.GetSection("LoginSecurity"));
+builder.Services.AddSingleton<ILoginAttemptLimiter, LoginAttemptLimiter>();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? "Server=localhost;Port=3306;Database=gradey_db;User=root;Password=gradey_password;";

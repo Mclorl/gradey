@@ -295,17 +295,24 @@ export function PomodoroProvider({ children }: { children: ReactNode }) {
   )
 
   const isIdle = !running && !finished && left === totalSec && phase === 'focus' && !session.isQuest && currentRound === 1
+  // Apply the lengths from Settings only when they change, so returning to idle keeps a chosen preset or demo.
+  const appliedLengthsRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!st || !isIdle) return
+    if (!st) {
+      appliedLengthsRef.current = null
+      return
+    }
+    if (!isIdle) return
     const nextFocus = Math.max(1, st.focusMinutes)
     const nextShort = Math.max(1, st.shortBreak)
     const nextLong = Math.max(1, st.longBreak)
+    const lengths = `${nextFocus}:${nextShort}:${nextLong}`
+    if (appliedLengthsRef.current === lengths) return
+    appliedLengthsRef.current = lengths
     setDurations({ focus: nextFocus, short: nextShort, long: nextLong })
     setTotalSec(nextFocus * 60)
     setLeft(nextFocus * 60)
-    setSoundOn(st.timerSound)
-    setAutoBreaks(st.autoStartBreaks)
-  }, [st?.focusMinutes, st?.shortBreak, st?.longBreak, st?.timerSound, st?.autoStartBreaks, isIdle, st])
+  }, [st?.focusMinutes, st?.shortBreak, st?.longBreak, isIdle, st])
 
   useEffect(() => {
     if (!st) return

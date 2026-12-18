@@ -7,6 +7,7 @@ using Gradey.Data;
 using Gradey.Models;
 using Gradey.Models.Dtos;
 using Gradey.Models.ViewModels;
+using Gradey.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -34,15 +35,18 @@ public class SettingsController : Controller
     private readonly GradeyDbContext _db;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly ILogger<SettingsController> _logger;
+    private readonly ILoginAttemptLimiter _limiter;
 
     public SettingsController(
         GradeyDbContext db,
         IPasswordHasher<User> passwordHasher,
-        ILogger<SettingsController> logger)
+        ILogger<SettingsController> logger,
+        ILoginAttemptLimiter limiter)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _logger = logger;
+        _limiter = limiter;
     }
 
     [HttpGet("/Settings")]
@@ -246,11 +250,27 @@ public class SettingsController : Controller
                         return NotFound(new { success = false, message = "Account not found." });
                     }
 
+                    // Shares the same per-account counter as login, so this form can't be used to guess either.
+                    var userKey = $"user:{user.Id}";
+                    var gate = _limiter.Check(userKey);
+                    if (gate.IsLocked)
+                    {
+                        return this.TooManyAttempts(gate);
+                    }
+
                     var verify = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword);
                     if (verify == PasswordVerificationResult.Failed)
                     {
-                        return BadRequest(new { success = false, message = "Current password is incorrect." });
+                        var after = _limiter.RegisterFailure(userKey);
+                        if (after.IsLocked)
+                        {
+                            return this.TooManyAttempts(after);
+                        }
+
+                        return BadRequest(new { success = false, attemptsRemaining = after.AttemptsRemaining, message = "Current password is incorrect." });
                     }
+
+                    _limiter.Reset(userKey);
 
                     user.PasswordHash = _passwordHasher.HashPassword(user, request.NewPassword);
                     user.UpdatedAt = DateTime.UtcNow;
@@ -411,12 +431,26 @@ public class SettingsController : Controller
                             return BadRequest(new { success = false, message = "Enter your current password to permanently delete your account." });
                         }
 
+                        var userKey = $"user:{user.Id}";
+                        var gate = _limiter.Check(userKey);
+                        if (gate.IsLocked)
+                        {
+                            return this.TooManyAttempts(gate);
+                        }
+
                         var verify = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
                         if (verify == PasswordVerificationResult.Failed)
                         {
-                            return BadRequest(new { success = false, message = "Incorrect password. Account was not deleted." });
+                            var after = _limiter.RegisterFailure(userKey);
+                            if (after.IsLocked)
+                            {
+                                return this.TooManyAttempts(after);
+                            }
+
+                            return BadRequest(new { success = false, attemptsRemaining = after.AttemptsRemaining, message = "Incorrect password. Account was not deleted." });
                         }
 
+                        _limiter.Reset(userKey);
                         _db.Users.Remove(user);
                         await _db.SaveChangesAsync();
                     }

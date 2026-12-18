@@ -21,6 +21,10 @@ interface Ctx {
   toast: (msg: string) => void
   toastMsg: { id: number; msg: string } | null
   loading: 'on' | 'leaving' | null
+  /** True when the server login has expired and recent changes exist only on this device. */
+  sessionExpired: boolean
+  /** Drop the dead session (keeping local data) and open the sign-in page. */
+  reauthenticate: () => void
 }
 
 export const LOADING_MS = 1200
@@ -64,6 +68,16 @@ function parseServerState(raw?: string | null, fallbackName = ''): UserData | nu
   }
 }
 
+/** `lastActive` stored inside a server state blob (0 if absent), read from the raw JSON. */
+function stateStamp(raw?: string | null): number {
+  if (!raw) return 0
+  try {
+    return db.stampOf((JSON.parse(raw) as { lastActive?: string } | null)?.lastActive)
+  } catch {
+    return 0
+  }
+}
+
 export function AppProvider({ children, bootstrap }: { children: ReactNode; bootstrap: MvcBootstrap }) {
   // Hydrate initial account from ASP.NET Core server session if present, else browser session
   const [accountId, setAccountId] = useState<string | null>(() => {
@@ -81,7 +95,15 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
       db.setSession(acc.id)
       const serverData = parseServerState(bootstrap.stateJson, srv.nickname || srv.username)
       if (serverData) {
-        db.saveData(acc.id, serverData)
+        const localData = db.loadData(acc.id)
+        if (localData && db.localStamp(acc.id) > stateStamp(bootstrap.stateJson)) {
+          // This device has newer work than the server (an earlier save never arrived).
+          // Keep it and let the mount effect below upload it.
+          db.markPending(acc.id, localData.lastActive)
+        } else {
+          db.saveData(acc.id, serverData)
+          db.clearPending(acc.id)
+        }
       } else if (!db.loadData(acc.id)) {
         const fresh = db.freshData(srv.nickname || srv.username)
         if (srv.classSlug) fresh.profile.classId = srv.classSlug as UserData['profile']['classId']
@@ -116,6 +138,7 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
 
   const [toastMsg, setToast] = useState<{ id: number; msg: string } | null>(null)
   const [loading, setLoading] = useState<'on' | 'leaving' | null>(null)
+  const [sessionExpired, setSessionExpired] = useState(false)
   const loadTimers = useRef<number[]>([])
   const syncTimer = useRef<number | null>(null)
   const dataRef = useRef(data)
@@ -197,24 +220,52 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
   const syncToBackend = useCallback((acc: Account | null, next: UserData) => {
     if (!acc?.serverSynced) return
     if (syncTimer.current) window.clearTimeout(syncTimer.current)
-    syncTimer.current = window.setTimeout(() => {
+    const stamp = next.lastActive
+    syncTimer.current = window.setTimeout(async () => {
       const s = stats(next.exp)
       const avg = overallAverage(next.subjects)
-      fetch('/api/state', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: acc.username,
-          displayName: next.profile.displayName,
-          classSlug: next.profile.classId,
-          xp: next.exp,
-          level: s.level,
-          overallGrade: avg != null ? Number(avg.toFixed(2)) : 0,
-          stateJson: JSON.stringify(next),
-        }),
-      }).catch(() => undefined)
+      try {
+        const res = await fetch('/api/state', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: acc.username,
+            displayName: next.profile.displayName,
+            classSlug: next.profile.classId,
+            xp: next.exp,
+            level: s.level,
+            overallGrade: avg != null ? Number(avg.toFixed(2)) : 0,
+            stateJson: JSON.stringify(next),
+          }),
+        })
+        const json = await res.json().catch(() => null)
+        if (res.status === 401 || json?.sessionExpired) {
+          // Login expired: the work is only on this device. Keep it marked as unsynced and tell the user.
+          setSessionExpired(true)
+          return
+        }
+        if (res.ok && json?.persisted === true) {
+          db.clearPending(acc.id, stamp)
+          setSessionExpired(false)
+        }
+        // Anything else (database down, etc.): leave it marked as unsynced; the next save or reconnect retries.
+      } catch {
+        /* offline: stays marked as unsynced and is retried later */
+      }
     }, 450)
   }, [])
+
+  // Upload anything that was saved here but never reached the server (on load, and when back online).
+  useEffect(() => {
+    const flush = () => {
+      const acc = accountRef.current
+      const d = dataRef.current
+      if (acc?.serverSynced && d && db.getPending(acc.id)) syncToBackend(acc, d)
+    }
+    flush()
+    window.addEventListener('online', flush)
+    return () => window.removeEventListener('online', flush)
+  }, [syncToBackend])
 
   const update = useCallback(
     (fn: Mutator) => {
@@ -227,13 +278,15 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
       }
       dataRef.current = next
       setData(next)
+      if (accountRef.current?.serverSynced) db.markPending(accountId, next.lastActive)
       syncToBackend(accountRef.current, next)
     },
     [accountId, syncToBackend],
   )
 
-  const begin = (acc: Account, initialData?: UserData | null) => {
+  const begin = (acc: Account, initialData?: UserData | null, pushLocal = false) => {
     showLoading()
+    setSessionExpired(false)
     db.upsertLocalAccount(acc)
     db.setSession(acc.id)
     setAccountId(acc.id)
@@ -241,6 +294,13 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
     const d = initialData ?? db.loadData(acc.id) ?? db.freshData(acc.username)
     db.saveData(acc.id, d)
     setData(d)
+    dataRef.current = d
+    accountRef.current = acc
+    if (pushLocal) {
+      // Local copy is newer than the server's: upload it so the old server copy can't come back.
+      db.markPending(acc.id, d.lastActive)
+      syncToBackend(acc, d)
+    }
     setPage(d.profile.classId ? d.settings.startupPage : 'class')
   }
 
@@ -304,6 +364,10 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
             body: JSON.stringify({ email: identifier.trim(), password: p }),
           })
           const json = await res.json().catch(() => null)
+          if (res.status === 429) {
+            // Locked out by the server: show its message and do NOT fall back to local accounts.
+            return String(json?.message ?? 'Too many failed attempts. Please try again later.')
+          }
           if (res.ok && json?.success && json.user) {
             const acc: Account = {
               id: String(json.user.id),
@@ -314,14 +378,17 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
               serverSynced: true,
             }
             const parsed = parseServerState(json.stateJson, json.user.nickname || acc.username)
-            if (parsed) {
+            // Work saved on this device while the login had expired is newer than the server copy.
+            const localIsNewer = !!parsed && !!db.loadData(acc.id) && db.localStamp(acc.id) > stateStamp(json.stateJson)
+            if (parsed && !localIsNewer) {
+              db.clearPending(acc.id)
               begin(acc, parsed)
             } else {
               const existing = db.loadData(acc.id) ?? db.freshData(json.user.nickname || acc.username)
               if (json.user.classSlug && !existing.profile.classId) {
                 existing.profile.classId = json.user.classSlug
               }
-              begin(acc, existing)
+              begin(acc, existing, localIsNewer || !!db.getPending(acc.id))
             }
             return null
           }
@@ -358,9 +425,25 @@ export function AppProvider({ children, bootstrap }: { children: ReactNode; boot
       toast: (msg) => setToast({ id: Date.now(), msg }),
       toastMsg,
       loading,
+      sessionExpired,
+      reauthenticate: () => {
+        // The server login is dead. Drop the session but KEEP this device's data: it holds the unsynced work
+        // and is merged back in when the user signs in again.
+        if (syncTimer.current) {
+          window.clearTimeout(syncTimer.current)
+          syncTimer.current = null
+        }
+        db.setSession(null)
+        setAccountId(null)
+        setAccount(null)
+        setData(null)
+        setSessionExpired(false)
+        sessionStorage.setItem('gradey:authMode', 'signin')
+        setPage('auth')
+      },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [account, data, page, update, refresh, toastMsg, loading],
+    [account, data, page, update, refresh, toastMsg, loading, sessionExpired],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

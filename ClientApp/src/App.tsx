@@ -53,7 +53,7 @@ function StandaloneLoading({ bootstrap }: { bootstrap: MvcBootstrap }) {
 }
 
 function Shell() {
-  const { account, data, page, go, signOut, toastMsg, loading } = useApp()
+  const { account, data, page, go, signOut, toastMsg, loading, sessionExpired, reauthenticate } = useApp()
   const pomo = usePomodoro()
   const [curtain, setCurtain] = useState(false)
   const [logout, setLogout] = useState(false)
@@ -151,6 +151,24 @@ function Shell() {
             signOut()
           }}
         />
+      )}
+      {account && data && sessionExpired && (
+        <div
+          role="alert"
+          className="alert alert-danger position-fixed bottom-0 start-0 m-3 shadow-lg"
+          style={{ zIndex: 1090, maxWidth: 420 }}
+        >
+          <p className="small fw-semibold mb-3">
+            Your login expired. Your latest changes are saved on this device only — sign in again to sync them.
+          </p>
+          <button
+            type="button"
+            onClick={reauthenticate}
+            className="btn btn-dark btn-sm"
+          >
+            Sign in again
+          </button>
+        </div>
       )}
       {account && data && <TimerModal />}
       <CloudCurtain closed={curtain} />

@@ -133,7 +133,7 @@ public class PagesController : Controller
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!int.TryParse(userIdClaim, out var userId))
         {
-            return Ok(new { success = false, authenticated = false });
+            return Unauthorized(new { success = false, authenticated = false, sessionExpired = true });
         }
 
         if (!await CanReachDatabaseFastAsync())
@@ -160,12 +160,14 @@ public class PagesController : Controller
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!int.TryParse(userIdClaim, out var userId))
         {
-            return Ok(new { success = true, persisted = false });
+            // Login cookie is missing/expired. Say so (401) instead of "success", so the app
+            // knows this save did NOT reach the database and can ask the user to sign in again.
+            return Unauthorized(new { success = false, persisted = false, sessionExpired = true });
         }
 
         if (!await CanReachDatabaseFastAsync())
         {
-            return Ok(new { success = true, persisted = false, dbUnavailable = true });
+            return StatusCode(503, new { success = false, persisted = false, dbUnavailable = true });
         }
 
         try
@@ -213,7 +215,7 @@ public class PagesController : Controller
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not save user app state to MySQL.");
-            return Ok(new { success = true, persisted = false });
+            return StatusCode(503, new { success = false, persisted = false, dbUnavailable = true });
         }
     }
 

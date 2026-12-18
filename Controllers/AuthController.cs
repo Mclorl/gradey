@@ -6,6 +6,7 @@ using Gradey.Data;
 using Gradey.Models;
 using Gradey.Models.Dtos;
 using Gradey.Models.ViewModels;
+using Gradey.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -27,15 +28,18 @@ public class AuthController : Controller
     private readonly GradeyDbContext _db;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly ILogger<AuthController> _logger;
+    private readonly ILoginAttemptLimiter _limiter;
 
     public AuthController(
         GradeyDbContext db,
         IPasswordHasher<User> passwordHasher,
-        ILogger<AuthController> logger)
+        ILogger<AuthController> logger,
+        ILoginAttemptLimiter limiter)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _logger = logger;
+        _limiter = limiter;
     }
 
     [HttpGet("/Auth/Login")]
@@ -197,6 +201,15 @@ public class AuthController : Controller
 
         var identifier = request.Email.Trim().TrimStart('@').ToLowerInvariant();
 
+        // Brute-force protection: refuse to even look at the password while locked.
+        var ipKey = $"ip:{HttpContext.Connection.RemoteIpAddress}";
+        var identifierKey = $"id:{identifier}";
+        var gate = _limiter.Check(ipKey, identifierKey);
+        if (gate.IsLocked)
+        {
+            return this.TooManyAttempts(gate);
+        }
+
         if (!await CanReachDatabaseFastAsync())
         {
             return StatusCode(503, new
@@ -230,14 +243,46 @@ public class AuthController : Controller
 
             if (user is null)
             {
+                // Count unknown names too, so guessing usernames is throttled as well.
+                var unknown = _limiter.RegisterFailure(ipKey, identifierKey);
+                if (unknown.IsLocked)
+                {
+                    return this.TooManyAttempts(unknown);
+                }
+
                 return Unauthorized(new { success = false, message = "No account found with that username or email." });
+            }
+
+            // Same account can be reached by email OR username, so also lock by user id.
+            var userKey = $"user:{user.Id}";
+            var userGate = _limiter.Check(userKey);
+            if (userGate.IsLocked)
+            {
+                return this.TooManyAttempts(userGate);
             }
 
             var verify = _passwordHasher.VerifyHashedPassword(user, user.PasswordHash, request.Password);
             if (verify == PasswordVerificationResult.Failed)
             {
-                return Unauthorized(new { success = false, message = "Incorrect password." });
+                var after = _limiter.RegisterFailure(ipKey, identifierKey, userKey);
+                if (after.IsLocked)
+                {
+                    _logger.LogWarning("Login temporarily locked for user {UserId} after repeated failures.", user.Id);
+                    return this.TooManyAttempts(after);
+                }
+
+                var left = after.AttemptsRemaining;
+                return Unauthorized(new
+                {
+                    success = false,
+                    attemptsRemaining = left,
+                    message = left <= 2
+                        ? $"Incorrect password. {left} attempt{(left == 1 ? "" : "s")} left before a temporary lock."
+                        : "Incorrect password.",
+                });
             }
+
+            _limiter.Reset(identifierKey, userKey);
 
             if (verify == PasswordVerificationResult.SuccessRehashNeeded)
             {
